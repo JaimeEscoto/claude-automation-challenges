@@ -1,5 +1,7 @@
 # Claude Automation Challenges
 
+![Claude Automation Challenges: 10 hands-on projects with step-by-step PDF guides](assets/cover.png)
+
 Ten hands-on challenges for learning to automate real everyday and office tasks with [Claude Code](https://claude.com/claude-code).
 
 Each challenge folder contains a PDF guide that walks you through the same three-step method:
@@ -43,5 +45,7 @@ All guide text lives in [`tools/guides.json`](tools/guides.json). To regenerate 
 pip install reportlab
 python tools/build_guides.py
 ```
+
+The cover image is generated with `python tools/build_cover.py` (requires Pillow and the macOS system fonts) and lists the challenges from the same JSON file.
 
 To add a challenge, add a new object to the `projects` array with the same fields as the existing ones. Challenges are numbered in the order they appear in the file.
