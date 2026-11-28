@@ -1,0 +1,1263 @@
+{
+  "common": {
+    "intro": [
+      "Each challenge follows the same three-step rhythm: first understand <b>what</b> the tool should do, then ask Claude to <b>plan</b> the work as a list of small tasks, and finally <b>execute</b> each task with a focused prompt. Working this way keeps every change small enough to review, test and undo."
+    ],
+    "steps": [
+      "Create the project folder and open it in Claude Code (desktop app, CLI or IDE extension).",
+      "Run <b>git init</b> so you can commit after every task and roll back if needed.",
+      "Read section 1 so you know what \"done\" looks like.",
+      "Paste the planning prompt (section 2) and review the PLAN.md Claude writes.",
+      "Paste the execution prompts (section 3) one at a time, checking the <i>Done when</i> list and committing after each.",
+      "Finish with the acceptance checklist and the review prompt (section 4)."
+    ],
+    "review_prompt": "Review the whole project as if you were a senior engineer seeing it for the first time. Read PLAN.md and the code, run the test suite, and try the tool end to end on the sample data.\n\nReport: (1) any bug or edge case that could lose or corrupt user data, (2) anything in PLAN.md that was not actually implemented, (3) the three most valuable simplifications. Do not change code yet; list findings ranked by severity and wait for my go-ahead.",
+    "tips": [
+      "Keep each prompt to one task. If Claude starts working on a later task, stop it and point back to the current one.",
+      "Ask Claude to show you how to run what it just built; run it yourself before moving on.",
+      "Commit after every green task: <b>git add -A &amp;&amp; git commit -m \"Task N: ...\"</b>.",
+      "When something breaks, paste the exact error and say what you expected. Specific feedback gets specific fixes.",
+      "Ask Claude to update PLAN.md (mark tasks done, note decisions) at the end of each task so the plan stays the source of truth."
+    ]
+  },
+  "projects": [
+    {
+      "number": 1,
+      "slug": "file-sorter",
+      "name": "File Sorter",
+      "tagline": "Turn a chaotic folder (like Downloads) into a tidy, consistently named structure, safely and reversibly.",
+      "meta": [
+        [
+          "Difficulty",
+          "Beginner"
+        ],
+        [
+          "Time",
+          "2 - 3 hours"
+        ],
+        [
+          "Stack",
+          "Python 3.10+ standard library (pathlib, shutil, hashlib, argparse, json), pytest"
+        ],
+        [
+          "You will learn",
+          "File system automation, dry-run design, logging for undo, duplicate detection with hashes, writing a CLI"
+        ]
+      ],
+      "overview": [
+        "Almost everyone has a folder that collects files faster than they can organize them. <b>file-sorter</b> is a command-line tool that scans a folder, groups each file into a category subfolder based on its type, renames it with a clean, predictable pattern, and detects duplicates.",
+        "Because moving and renaming files is risky, the tool is built around safety: a <b>dry-run</b> mode previews every change without touching anything, every real run writes a log, and an <b>undo</b> command uses that log to put every file back exactly where it was."
+      ],
+      "features": [
+        "<b>Group by type:</b> Images, Documents, Spreadsheets, Audio, Video, Archives, Code, Installers and Other, configured in a simple JSON file you can edit.",
+        "<b>Rename:</b> lowercase, spaces and special characters turned into hyphens, with an optional date prefix from the file's modified date, e.g. <i>2026-11-03_quarterly-report.pdf</i>.",
+        "<b>Collision handling:</b> never overwrites; appends -1, -2 ... when a name already exists.",
+        "<b>Duplicate detection:</b> identical content (SHA-256) is moved to a _duplicates folder instead of being sorted twice.",
+        "<b>Dry run, log and undo:</b> preview first, then apply, then reverse if needed.",
+        "<b>Summary report:</b> how many files went where, total size, and anything skipped."
+      ],
+      "example": {
+        "title": "Before and after",
+        "code": "\nDownloads/ (before)                  Downloads/ (after)\n  IMG_4021.JPG                         Images/\n  Quarterly Report FINAL(2).pdf          2026-10-14_img-4021.jpg\n  song.mp3                             Documents/\n  setup-v2.dmg                           2026-11-03_quarterly-report-final-2.pdf\n  data.csv                             Audio/\n  copy of IMG_4021.JPG                   2026-09-30_song.mp3\n  notes.txt                            Installers/\n                                         2026-11-20_setup-v2.dmg\n                                       Spreadsheets/\n                                         2026-11-21_data.csv\n                                       _duplicates/\n                                         copy-of-img-4021.jpg\n                                       .file-sorter-log/2026-11-27T19-10-02.json\n"
+      },
+      "prereqs": [
+        "Python 3.10 or newer (<b>python3 --version</b>).",
+        "Claude Code installed and signed in.",
+        "Never test on your real Downloads folder until the final task. Task 1 builds a disposable sandbox for you."
+      ],
+      "plan_prompt": "\nI want to build a Python command-line tool called file-sorter. Do not write any code yet: your only job right now is to create a PLAN.md file.\n\nWhat the tool does: it scans a target folder (non-recursive by default), sorts each file into a category subfolder based on its extension (Images, Documents, Spreadsheets, Audio, Video, Archives, Code, Installers, Other; categories defined in an editable config.json), renames files to a clean slug format with an optional YYYY-MM-DD prefix from the modified date, never overwrites existing files, moves exact duplicates (by SHA-256) into a _duplicates folder, supports --dry-run, writes a JSON log of every move, can undo a run from that log, and prints a summary.\n\nConstraints: Python 3.10+, standard library only for the tool itself, pytest for tests, hidden files and the tool's own log folder must be skipped.\n\nIn PLAN.md include: (1) a short description of the architecture and module layout, (2) a numbered list of 6-8 tasks, each small enough to finish and test in one sitting, with acceptance criteria per task, (3) the CLI interface with example commands, (4) risks and how the design mitigates them (data loss, name collisions, permission errors). The first task must create a script that generates a fake messy sandbox folder for testing.\n",
+      "tasks": [
+        {
+          "title": "Project scaffold and test sandbox",
+          "goal": "Set up the project structure and a script that creates a realistic messy folder you can sort over and over without fear.",
+          "prompt": "\nImplement Task 1 from PLAN.md only.\n\nCreate the package layout described in the plan, a pyproject.toml (or requirements-dev.txt) with pytest, and a script scripts/make_sandbox.py that creates ./sandbox/messy with at least 30 dummy files: mixed extensions in upper and lower case, names with spaces, parentheses and accents, two pairs of identical files with different names, a hidden file, and varied modification dates over the last year (use os.utime).\n\nRunning the script twice must reset the sandbox cleanly. Show me how to run it and what the resulting tree looks like, then mark Task 1 done in PLAN.md.\n",
+          "done": [
+            "<b>python scripts/make_sandbox.py</b> creates the sandbox and can be re-run.",
+            "The sandbox contains duplicates, odd names, a hidden file and varied dates.",
+            "pytest runs (even if there are no tests yet)."
+          ]
+        },
+        {
+          "title": "Scan and classify",
+          "goal": "Read the folder and decide which category every file belongs to.",
+          "prompt": "\nImplement Task 2 from PLAN.md: scanning and classification.\n\nCreate config.json with the default categories and their extensions, and a module that loads it (falling back to built-in defaults if the file is missing). Write a scan function that lists regular files in the target folder, skips hidden files and the tool's log folder, and returns a list of objects with path, size, modified date and category. Extension matching must be case-insensitive; unknown extensions go to Other.\n\nAdd pytest tests using tmp_path for: case-insensitive matching, unknown extensions, hidden-file skipping, and a missing config file. Run the tests and show me the results.\n",
+          "done": [
+            "Every sandbox file gets a sensible category.",
+            "Hidden files are ignored.",
+            "Tests pass."
+          ]
+        },
+        {
+          "title": "Rename rules",
+          "goal": "Produce clean, predictable target names without ever colliding.",
+          "prompt": "\nImplement Task 3 from PLAN.md: the renaming rules.\n\nWrite a pure function that turns an original filename into a slug: lowercase, accents transliterated (e.g. \"Año\" becomes \"ano\"), spaces and special characters replaced by single hyphens, no leading or trailing hyphens, extension lowercased and preserved. Add an option to prefix the modified date as YYYY-MM-DD_. Write a second function that, given a destination folder and a desired name, returns a free name by appending -1, -2 ... before the extension, also accounting for names already planned in the same run (not only files on disk).\n\nCover with table-driven pytest tests, including empty-after-slugify names, files with no extension, and double extensions like .tar.gz.\n",
+          "done": [
+            "\"Quarterly Report FINAL(2).PDF\" becomes \"quarterly-report-final-2.pdf\".",
+            "Two files that slugify to the same name get distinct names in one run.",
+            ".tar.gz stays intact."
+          ]
+        },
+        {
+          "title": "Move engine with dry run and log",
+          "goal": "Combine scanning and renaming into a plan, preview it, then apply it safely.",
+          "prompt": "\nImplement Task 4 from PLAN.md: the move engine.\n\nFirst build a list of planned operations (source, destination) without touching the disk. In dry-run mode print the plan as a readable table and exit. In apply mode create category folders as needed, move each file with shutil.move, and record every completed move in a JSON log under .file-sorter-log/ named with a timestamp. Write the log incrementally so that a crash halfway still leaves an accurate record. If one file fails (permissions, locked file), log the error, skip it and continue.\n\nAdd tests for dry run (disk unchanged), apply (files in the right place), and a simulated failure on one file. Then run it on the sandbox in dry-run mode and show me the output.\n",
+          "done": [
+            "Dry run changes nothing on disk.",
+            "Apply sorts the sandbox and writes a log file.",
+            "A failure on one file does not stop the others."
+          ]
+        },
+        {
+          "title": "Duplicate detection",
+          "goal": "Spot files with identical content and keep only one copy in the sorted tree.",
+          "prompt": "\nImplement Task 5 from PLAN.md: duplicate detection.\n\nBefore planning moves, group files by size and only hash (SHA-256, read in chunks) files that share a size with another file. Within each group of identical hashes, keep the oldest file as the original and plan the others to move into _duplicates/ (with the same renaming and collision rules). Duplicate moves must appear in the dry-run table and in the log with a \"duplicate_of\" field.\n\nAdd tests with two identical files, three identical files, and same-size-but-different content. Run on the sandbox and confirm the two duplicate pairs are detected.\n",
+          "done": [
+            "Both sandbox duplicate pairs end up with one copy in _duplicates.",
+            "Files of equal size but different content are not flagged."
+          ]
+        },
+        {
+          "title": "Undo",
+          "goal": "Reverse any run exactly, using its log.",
+          "prompt": "\nImplement Task 6 from PLAN.md: undo.\n\nAdd an undo command that reads a log file (default: the most recent one) and moves every file back to its original path in reverse order. If the original path is now occupied, do not overwrite: report the conflict and skip that file. Remove category folders that become empty. Mark the log as undone so it cannot be applied twice.\n\nWrite a round-trip test: create files, sort, undo, and assert the folder is byte-for-byte identical to the start (names and contents). Demonstrate it on the sandbox.\n",
+          "done": [
+            "Sort then undo returns the sandbox to its original state.",
+            "Running undo twice on the same log is refused with a clear message."
+          ]
+        },
+        {
+          "title": "CLI polish and summary report",
+          "goal": "Make the tool pleasant to use from the terminal.",
+          "prompt": "\nImplement Task 7 from PLAN.md: CLI and summary.\n\nExpose the tool with argparse as \"python -m file_sorter\" with subcommands: sort <folder> [--dry-run] [--no-date-prefix] [--config path], undo [<log>] and categories (prints the active config). After sort, print a summary: files per category, total size moved (human readable), duplicates found, files skipped and why. Use exit code 0 on success and 1 if any file failed.\n\nWrite a README.md with installation, usage examples and a safety section. Run the full test suite and show me a complete session on a freshly regenerated sandbox: dry run, apply, summary, undo.\n",
+          "done": [
+            "<b>python -m file_sorter --help</b> documents every option.",
+            "Summary numbers match what actually happened.",
+            "README explains dry run and undo."
+          ]
+        }
+      ],
+      "acceptance": [
+        "No file is ever overwritten or lost, even with conflicting names.",
+        "Dry run and apply produce the same plan.",
+        "Undo restores the original state exactly.",
+        "Categories can be changed by editing config.json, without touching code.",
+        "All tests pass with <b>pytest</b>."
+      ],
+      "stretch": [
+        "<b>Watch mode:</b> sort new files automatically as they arrive (watchdog library).",
+        "<b>Smarter dates:</b> use EXIF \"date taken\" for photos and PDF metadata for documents.",
+        "<b>Rules engine:</b> route files by name patterns, e.g. anything containing \"invoice\" goes to Finance/Invoices.",
+        "<b>Scheduled cleanup:</b> run nightly with cron or launchd, and archive files older than 90 days into a dated zip."
+      ],
+      "tips": [
+        "If Claude suggests deleting duplicates, push back: moving them is reversible, deleting is not."
+      ]
+    },
+    {
+      "number": 2,
+      "slug": "photo-batch-processor",
+      "name": "Photo Batch Processor",
+      "tagline": "Resize, convert, rename by date taken, strip location data and build a browsable gallery for hundreds of photos in one command.",
+      "meta": [
+        [
+          "Difficulty",
+          "Beginner - Intermediate"
+        ],
+        [
+          "Time",
+          "3 - 4 hours"
+        ],
+        [
+          "Stack",
+          "Python 3.10+, Pillow, pillow-heif (optional), tqdm, pytest"
+        ],
+        [
+          "You will learn",
+          "Image processing, reading EXIF metadata, privacy-aware data handling, parallel processing, generating static HTML"
+        ]
+      ],
+      "overview": [
+        "Phones and cameras produce huge files with cryptic names like IMG_4021.HEIC, and they silently embed your GPS location. <b>photo-batch-processor</b> takes a folder of originals and produces a clean, web-ready copy: resized, converted to a common format, renamed by the date the photo was taken, organized into year/month folders, stripped of location data, and published as a simple HTML gallery.",
+        "Originals are never modified. Everything is written to a separate output folder, so you can run the tool as many times as you like."
+      ],
+      "features": [
+        "<b>Read EXIF:</b> date taken, camera model, orientation and GPS; fall back to file modified date when EXIF is missing.",
+        "<b>Rename and organize:</b> <i>2026/11/2026-11-03_14-22-05_pixel-8.jpg</i>.",
+        "<b>Resize and convert:</b> longest side capped (default 2048 px), output JPEG or WebP with configurable quality, orientation applied correctly.",
+        "<b>Privacy:</b> remove GPS and other personal EXIF fields while keeping date taken.",
+        "<b>Thumbnails and gallery:</b> a static index.html with a grid per month.",
+        "<b>Speed:</b> processes images in parallel with a progress bar; skips files already processed."
+      ],
+      "example": {
+        "title": "Input and output",
+        "code": "\noriginals/                     output/\n  IMG_4021.HEIC                  2026/10/2026-10-14_09-41-12_iphone-15.jpg\n  DSC00012.JPG                   2026/11/2026-11-03_14-22-05_pixel-8.jpg\n  screenshot 3.png               2026/11/2026-11-21_18-03-44_unknown.jpg\n  ...                            thumbs/...\n                                 index.html        <- open in a browser\n                                 report.csv        <- one row per photo\n"
+      },
+      "prereqs": [
+        "Python 3.10 or newer.",
+        "A folder of test photos. Copy 20-50 photos from your phone, ideally a mix of HEIC, JPG and PNG, some with location enabled. Task 1 also generates synthetic images.",
+        "Optional: <b>pip install pillow-heif</b> for iPhone HEIC files."
+      ],
+      "plan_prompt": "\nI want to build a Python command-line tool called photo-batch-processor. Do not write code yet; create a PLAN.md only.\n\nWhat it does: given an input folder of photos (JPG, PNG, HEIC, WebP), it writes processed copies to an output folder without modifying the originals. For each photo it reads EXIF (date taken, camera model, orientation, GPS), applies orientation, resizes so the longest side is at most N pixels (default 2048), converts to JPEG or WebP at a configurable quality, strips GPS and other personal metadata but keeps date taken, renames to YYYY-MM-DD_HH-MM-SS_camera-model.ext, and stores it in YYYY/MM subfolders. It also creates thumbnails, a static index.html gallery grouped by month, and a report.csv. It runs in parallel with a progress bar and skips images that were already processed.\n\nConstraints: Python 3.10+, Pillow, optional pillow-heif, tqdm, pytest. Corrupt or unsupported files must be reported and skipped, never crash the run.\n\nIn PLAN.md include the module layout, the CLI with example commands, 6-8 small tasks with acceptance criteria, and how you will test EXIF handling without relying on my personal photos (the first task should generate synthetic test images with known EXIF data).\n",
+      "tasks": [
+        {
+          "title": "Scaffold and synthetic test images",
+          "goal": "Create the project and reproducible test images with known metadata.",
+          "prompt": "\nImplement Task 1 from PLAN.md only.\n\nSet up the package, dependencies and pytest. Write scripts/make_samples.py that uses Pillow to generate about 15 images in ./samples: different sizes (including portrait and very large), JPG and PNG, some with EXIF date taken and camera model, some with GPS tags, some rotated via the EXIF orientation tag, one with no EXIF at all, and one deliberately corrupt file. Draw the expected date and orientation as text on each image so I can visually verify results later.\n\nShow me how to run it and list what was generated.\n",
+          "done": [
+            "./samples contains varied images including a corrupt one.",
+            "You can tell from each image what its metadata should be."
+          ]
+        },
+        {
+          "title": "Metadata reader",
+          "goal": "Reliably extract the facts every later step depends on.",
+          "prompt": "\nImplement Task 2 from PLAN.md: the metadata reader.\n\nWrite a function that opens an image and returns a dataclass with: date_taken (datetime, from DateTimeOriginal, falling back to DateTime, then the file's modified time, plus a field saying which source was used), camera_model (slugified, \"unknown\" if absent), orientation, has_gps, width and height. Corrupt files must raise a specific custom exception, not a generic one.\n\nWrite pytest tests against the synthetic samples covering each fallback level, GPS detection and the corrupt file.\n",
+          "done": [
+            "Every sample returns the metadata drawn on it.",
+            "The date source (EXIF vs file) is recorded."
+          ]
+        },
+        {
+          "title": "Naming and folder layout",
+          "goal": "Decide where each processed photo goes.",
+          "prompt": "\nImplement Task 3 from PLAN.md: naming and output layout.\n\nWrite a pure function that maps metadata plus the chosen output format to a relative path: YYYY/MM/YYYY-MM-DD_HH-MM-SS_camera.ext. Handle burst photos taken in the same second by appending -1, -2, keeping the assignment stable (sort by original filename) so re-runs produce the same names. Add tests for collisions and stability.\n",
+          "done": [
+            "Same input always produces the same output paths.",
+            "Two photos in the same second get distinct names."
+          ]
+        },
+        {
+          "title": "Resize, rotate, convert and strip metadata",
+          "goal": "Produce the actual processed image file.",
+          "prompt": "\nImplement Task 4 from PLAN.md: image processing.\n\nFor each image: apply EXIF orientation (ImageOps.exif_transpose), convert to RGB where needed (handle PNG transparency by compositing on white), resize with a high-quality filter so the longest side is at most --max-size, and save as JPEG or WebP at --quality. Write a new minimal EXIF block containing only DateTimeOriginal and the camera model; everything else, especially GPS, must be dropped.\n\nAdd tests that: output dimensions respect max-size and aspect ratio, rotated samples come out upright, no GPS tags remain in any output, and originals are byte-for-byte unchanged (compare hashes before and after).\n",
+          "done": [
+            "No output file contains GPS data.",
+            "Rotated samples look upright.",
+            "Originals are untouched."
+          ]
+        },
+        {
+          "title": "Batch runner with parallelism and skip logic",
+          "goal": "Process a whole folder quickly and safely.",
+          "prompt": "\nImplement Task 5 from PLAN.md: the batch runner.\n\nWalk the input folder (recursive flag optional), process images in parallel with concurrent.futures.ProcessPoolExecutor, and show a tqdm progress bar. Keep a manifest (JSON) in the output folder mapping source file hash to output path, and skip images already processed unless --force is given. Collect failures instead of crashing and list them at the end. Write report.csv with one row per photo: source, output, date, date source, camera, original size, new size, bytes saved.\n\nRun it on the samples twice and show me that the second run skips everything.\n",
+          "done": [
+            "Corrupt file is listed as a failure; everything else is processed.",
+            "Second run processes zero images.",
+            "report.csv shows bytes saved."
+          ]
+        },
+        {
+          "title": "Thumbnails and HTML gallery",
+          "goal": "Make the result easy to browse and share.",
+          "prompt": "\nImplement Task 6 from PLAN.md: thumbnails and gallery.\n\nGenerate 300 px thumbnails into output/thumbs, then write a single self-contained output/index.html (inline CSS, no external dependencies) showing a responsive grid grouped by month, newest first, with the date under each thumbnail. Clicking a thumbnail opens the full processed image. Use relative paths so the folder can be zipped and shared. Escape all filenames properly in the HTML.\n\nOpen the gallery for me (or tell me the path) after running on the samples.\n",
+          "done": [
+            "index.html opens offline and shows every processed photo.",
+            "Months are in the right order."
+          ]
+        },
+        {
+          "title": "CLI and documentation",
+          "goal": "Wrap everything in a clean command.",
+          "prompt": "\nImplement Task 7 from PLAN.md: CLI and docs.\n\nExpose \"python -m photo_batch input_dir output_dir\" with options --max-size, --format jpeg|webp, --quality, --recursive, --force, --no-gallery and --workers. Print a final summary: processed, skipped, failed, total size before and after. Write README.md with usage examples and a privacy note explaining what metadata is removed. Run the full test suite, then try it on a small copy of my real photos folder (I will give you the path) and summarize the results.\n",
+          "done": [
+            "<b>--help</b> is complete and accurate.",
+            "Works on real phone photos, including HEIC if pillow-heif is installed."
+          ]
+        }
+      ],
+      "acceptance": [
+        "Originals are never modified (verify with hashes).",
+        "No output image contains GPS coordinates.",
+        "Re-running is idempotent and fast.",
+        "The gallery works offline and from a zip.",
+        "All tests pass."
+      ],
+      "stretch": [
+        "<b>Watermark:</b> optional text or logo in a corner, with opacity setting.",
+        "<b>Near-duplicate finder:</b> perceptual hashing (imagehash) to flag similar shots.",
+        "<b>AI captions:</b> send thumbnails to the Claude API to generate alt text and keywords, and show them in the gallery.",
+        "<b>Video support:</b> extract a poster frame from videos with ffmpeg."
+      ],
+      "tips": [
+        "Ask Claude to open one before/after pair side by side and describe the difference; it catches orientation and colour bugs quickly."
+      ]
+    },
+    {
+      "number": 3,
+      "slug": "pdf-toolkit",
+      "name": "PDF Toolkit",
+      "tagline": "A personal command-line Swiss army knife for PDFs: merge, split, rotate, number, watermark, compress and turn photos into PDFs, in batch.",
+      "meta": [
+        [
+          "Difficulty",
+          "Beginner"
+        ],
+        [
+          "Time",
+          "2 - 3 hours"
+        ],
+        [
+          "Stack",
+          "Python 3.10+, pypdf, reportlab, Pillow, argparse, pytest"
+        ],
+        [
+          "You will learn",
+          "Working with PDF files in code, designing a CLI with subcommands, parsing page ranges, batch processing, safe output handling"
+        ]
+      ],
+      "overview": [
+        "Most people reach for a website or a paid app every time they need to join two PDFs, pull a few pages out of a contract, or turn phone photos of receipts into a single document. Uploading private documents to random websites is not ideal, and doing it one file at a time is slow.",
+        "<b>pdf-toolkit</b> is a local command-line tool that does the everyday PDF jobs on your own computer, for one file or a whole folder at once. Input files are never changed: every command writes a new file, and refuses to overwrite unless you ask."
+      ],
+      "features": [
+        "<b>merge:</b> join several PDFs (or every PDF in a folder, sorted by name) into one, with optional bookmarks per source file.",
+        "<b>split:</b> by page ranges like <i>1-3,7,10-</i>, every N pages, or one file per page.",
+        "<b>rotate</b> and <b>delete</b> selected pages.",
+        "<b>number:</b> add page numbers (\"Page 3 of 12\") in a chosen corner.",
+        "<b>watermark:</b> diagonal text such as DRAFT or CONFIDENTIAL on every page.",
+        "<b>images2pdf:</b> turn JPG/PNG photos into one PDF, one image per page, auto-rotated.",
+        "<b>info</b> and <b>text:</b> show page count, size and metadata; extract text to .txt.",
+        "<b>compress:</b> reduce file size by re-compressing streams and removing duplicates."
+      ],
+      "example": {
+        "title": "Example commands",
+        "code": "\npdftool merge contracts/*.pdf -o all-contracts.pdf --bookmarks\npdftool split report.pdf --ranges \"1-2,5,9-\" -o report-parts/\npdftool number all-contracts.pdf --position bottom-right\npdftool watermark proposal.pdf --text \"DRAFT\" --opacity 0.15\npdftool images2pdf receipts/ -o receipts-november.pdf\npdftool info all-contracts.pdf\n\n(The command is called \"pdftool\" here; pick any short name\n that does not clash with tools already installed on your machine.)\n"
+      },
+      "prereqs": [
+        "Python 3.10 or newer.",
+        "Claude Code installed and signed in.",
+        "No real documents needed: Task 1 generates sample PDFs and images to practise on."
+      ],
+      "plan_prompt": "\nI want to build a Python command-line tool called pdf-toolkit. Do not write any code yet: your only job right now is to create a PLAN.md file.\n\nWhat the tool does: it offers subcommands for everyday PDF jobs, working on single files or whole folders: merge (with optional bookmarks per source file), split (by page ranges such as \"1-3,7,10-\", every N pages, or one file per page), rotate and delete selected pages, number (add \"Page X of Y\" in a chosen corner), watermark (diagonal text with configurable opacity), images2pdf (JPG/PNG to one PDF, respecting photo orientation), info (pages, page size, metadata), text (extract text to .txt) and compress.\n\nConstraints: Python 3.10+, pypdf, reportlab (to draw page numbers and watermarks as overlays), Pillow, argparse, pytest. Input files are never modified. Output files are never overwritten unless --overwrite is passed. Encrypted or corrupt PDFs must produce a clear error, not a stack trace.\n\nIn PLAN.md include: (1) module layout, (2) the full CLI with example commands, (3) a numbered list of 6-8 small tasks, each with acceptance criteria, (4) how page ranges are parsed and validated. The first task must create a script that generates sample PDFs (with the page number printed big on each page, so results are easy to check by eye) and sample images.\n",
+      "tasks": [
+        {
+          "title": "Scaffold and sample files",
+          "goal": "Create the project and test files whose content makes results obvious.",
+          "prompt": "\nImplement Task 1 from PLAN.md only.\n\nCreate the package layout, dependencies and pytest setup. Write scripts/make_samples.py that uses reportlab and Pillow to create ./samples with: three PDFs of 5, 8 and 12 pages where every page shows the file name and a huge page number; one landscape PDF; one password-protected PDF; one corrupt file with a .pdf extension; and six JPG/PNG images of different sizes, including one with an EXIF orientation tag that makes it display rotated.\n\nRunning it twice must reset the samples. Show me how to run it and list the files.\n",
+          "done": [
+            "Samples exist and you can tell each page apart at a glance.",
+            "There is an encrypted and a corrupt PDF to test errors."
+          ]
+        },
+        {
+          "title": "Page-range parser and safe output",
+          "goal": "Build the two small helpers every command depends on.",
+          "prompt": "\nImplement Task 2 from PLAN.md: shared helpers.\n\nWrite a page-range parser that turns strings like \"1-3,7,10-\" into a sorted list of zero-based page indexes for a document of N pages. It must accept spaces, open-ended ranges (\"10-\") and \"last\", and reject invalid input (0, reversed ranges, pages beyond N) with a clear message. Write an output helper that refuses to overwrite an existing file unless overwrite=True, creates parent folders, and writes to a temporary file first then renames it, so a crash never leaves a half-written PDF. Write a safe-open helper that raises friendly errors for encrypted and corrupt files.\n\nCover everything with table-driven pytest tests.\n",
+          "done": [
+            "\"1-3,7,10-\" on a 12-page file gives pages 1, 2, 3, 7, 10, 11, 12.",
+            "Bad ranges produce readable errors.",
+            "Existing files are protected."
+          ]
+        },
+        {
+          "title": "Merge and split",
+          "goal": "The two most common PDF jobs.",
+          "prompt": "\nImplement Task 3 from PLAN.md: merge and split.\n\nmerge takes files and/or folders (folders expand to their PDFs in natural name order, so \"file2\" comes before \"file10\"), optionally adds one bookmark per source file, and writes one PDF. split supports --ranges (one output per comma-separated group), --every N, and --each (one file per page), naming outputs predictably like report_p01-03.pdf.\n\nTest page counts and page order by extracting the big page numbers with pypdf text extraction. Run both commands on the samples and show me the results.\n",
+          "done": [
+            "Merged page order matches the input order.",
+            "Split outputs have the right pages and clear names."
+          ]
+        },
+        {
+          "title": "Rotate, delete, info and text",
+          "goal": "Small, useful page operations and inspection.",
+          "prompt": "\nImplement Task 4 from PLAN.md: rotate, delete, info and text.\n\nrotate --pages <range> --angle 90|180|270, delete --pages <range> (refuse to delete every page), info prints page count, page sizes (in mm and inches, grouping identical sizes), encryption status and metadata, and text extracts text to a .txt file with a page separator line. All accept a folder and process every PDF inside it.\n\nAdd tests for each command, then run info on every sample and show me the output.\n",
+          "done": [
+            "info reports the encrypted and corrupt samples clearly.",
+            "Deleting all pages is refused."
+          ]
+        },
+        {
+          "title": "Page numbers and watermark",
+          "goal": "Draw on top of existing pages without breaking them.",
+          "prompt": "\nImplement Task 5 from PLAN.md: overlays.\n\nUse reportlab to generate an in-memory overlay page matching each page's size and rotation, then merge it onto the page with pypdf. number supports --position (six positions), --format \"Page {n} of {total}\", --start and --skip-first. watermark supports --text, --opacity, --angle and --font-size, centred and scaled so it fits portrait and landscape pages.\n\nTest that the overlay text is present on each page via text extraction, then generate examples from the samples and show me one page as an image so I can check the placement.\n",
+          "done": [
+            "Numbers sit in the right corner on portrait and landscape pages.",
+            "Watermark is readable but does not hide the content."
+          ]
+        },
+        {
+          "title": "Images to PDF and compress",
+          "goal": "Turn photos into documents and shrink big files.",
+          "prompt": "\nImplement Task 6 from PLAN.md: images2pdf and compress.\n\nimages2pdf takes files or a folder, applies EXIF orientation, converts to RGB, optionally fits each image on an A4 or Letter page with margins (--page a4|letter|fit), and writes one PDF in natural name order. compress rewrites a PDF with compressed content streams and de-duplicated objects, optionally downsampling images above --max-dpi, and reports size before and after.\n\nTest page count and orientation, and that compress never produces a larger file (if it would, keep the original and say so).\n",
+          "done": [
+            "The rotated sample photo appears upright in the PDF.",
+            "compress reports a size reduction or explains why not."
+          ]
+        },
+        {
+          "title": "CLI polish and README",
+          "goal": "Make it feel like a finished tool.",
+          "prompt": "\nImplement Task 7 from PLAN.md: CLI and documentation.\n\nWire every command into one argparse entry point with consistent options (-o/--output, --overwrite, --quiet), helpful --help text with examples for each subcommand, and exit code 1 on any error. Add a console-script entry in pyproject.toml so it can be installed with \"pip install -e .\". Write README.md with installation, one example per command and a privacy note (everything runs locally).\n\nRun the full test suite and show me a short session that uses every command on the samples.\n",
+          "done": [
+            "Every subcommand has examples in --help.",
+            "The tool installs with pip install -e . and runs by name."
+          ]
+        }
+      ],
+      "acceptance": [
+        "Input PDFs are never modified (compare hashes before and after).",
+        "No output is overwritten without --overwrite.",
+        "Encrypted and corrupt files give clear messages, never stack traces.",
+        "Every command works on a single file and on a folder.",
+        "All tests pass."
+      ],
+      "stretch": [
+        "<b>Reorder:</b> rearrange pages with a range string like \"3,1,2,4-\".",
+        "<b>Password:</b> add or remove a password (only for files you own).",
+        "<b>Mini GUI:</b> a drag-and-drop window with Tkinter for non-technical colleagues.",
+        "<b>Smart rename:</b> send the first page's text to the Claude API to suggest a descriptive filename (e.g. <i>2026-11_invoice_acme.pdf</i>)."
+      ],
+      "tips": [
+        "Ask Claude to render an output page to PNG and look at it; visual checks catch overlay placement bugs that text tests miss."
+      ]
+    },
+    {
+      "number": 4,
+      "slug": "backup-automator",
+      "name": "Backup Automator",
+      "tagline": "Automatic, incremental, verifiable backups of the folders that matter, with a retention policy and one-command restore.",
+      "meta": [
+        [
+          "Difficulty",
+          "Intermediate"
+        ],
+        [
+          "Time",
+          "3 - 4 hours"
+        ],
+        [
+          "Stack",
+          "Python 3.10+ standard library (pathlib, hashlib, zipfile, json, fnmatch), PyYAML, pytest"
+        ],
+        [
+          "You will learn",
+          "Incremental copying with manifests, integrity checks, retention policies, restoring safely, scheduling jobs with cron or launchd"
+        ]
+      ],
+      "overview": [
+        "Everyone knows they should back up their work, and almost nobody does it regularly because it is boring. <b>backup-automator</b> makes it automatic: you list the folders you care about in a config file, choose a destination (an external drive, a NAS, or a synced cloud folder), and the tool takes a snapshot on a schedule.",
+        "Each snapshot only copies files that changed since the previous one, so it is fast. Every snapshot has a manifest with checksums so you can <b>verify</b> it is not corrupted. Old snapshots are pruned by a retention policy, and <b>restore</b> brings back a whole folder or a single file from any point in time, without overwriting your current files by accident."
+      ],
+      "features": [
+        "<b>Config file:</b> sources, destination, exclude patterns (node_modules, .DS_Store, *.tmp), retention rules.",
+        "<b>Incremental snapshots:</b> unchanged files are hard-linked (or referenced) from the previous snapshot instead of copied again.",
+        "<b>Manifest:</b> path, size, modified time and SHA-256 for every file.",
+        "<b>Verify:</b> re-hash a snapshot and report missing or corrupted files.",
+        "<b>Retention:</b> e.g. keep the last 7 daily, 4 weekly and 6 monthly snapshots.",
+        "<b>Restore:</b> whole snapshot, a subfolder or one file, into a separate folder by default.",
+        "<b>Reports:</b> what changed in each run (added, modified, deleted), size and duration."
+      ],
+      "example": {
+        "title": "Snapshot layout",
+        "code": "\n/Volumes/BackupDrive/backups/\n  2026-11-25T02-00-00/\n    Documents/...           <- full tree (unchanged files hard-linked)\n    Projects/...\n    manifest.json           <- size, mtime, sha256 for each file\n    report.txt              <- +12 added, ~3 modified, -1 deleted, 48 MB\n  2026-11-26T02-00-00/\n  2026-11-27T02-00-00/\n  latest -> 2026-11-27T02-00-00\n"
+      },
+      "prereqs": [
+        "Python 3.10 or newer.",
+        "A destination with free space: an external drive, or just another folder while you learn.",
+        "Work only on the sandbox folders from Task 1 until the final task."
+      ],
+      "plan_prompt": "\nI want to build a Python command-line tool called backup-automator. Do not write code yet; create PLAN.md only.\n\nWhat it does: reads a YAML config listing source folders, a destination folder, exclude patterns (glob style) and a retention policy (keep last N daily, N weekly, N monthly). The \"backup\" command creates a timestamped snapshot folder at the destination that mirrors the sources; files unchanged since the previous snapshot (same size and mtime, confirmed by hash when in doubt) are hard-linked from the previous snapshot instead of copied, so every snapshot looks complete but only changes use space. Each snapshot gets a manifest.json (path, size, mtime, sha256) and a report of added/modified/deleted files. Other commands: \"verify\" (re-hash and compare to the manifest), \"list\" (snapshots with size and change counts), \"prune\" (apply retention, with --dry-run), \"restore\" (whole snapshot, a subfolder or a single file, into a separate folder by default; overwriting originals requires an explicit flag and confirmation), and \"diff\" between two snapshots.\n\nConstraints: Python 3.10+, standard library plus PyYAML, pytest. A backup interrupted halfway must never be mistaken for a complete one (write into a temporary folder and rename at the end). If hard links are not supported on the destination, fall back to copying and warn. Never delete anything outside the destination's snapshot folders.\n\nIn PLAN.md include architecture, the snapshot and manifest format, CLI, 7-8 small tasks with acceptance criteria, and a risk section. The first task must create a sandbox with source folders and a script to simulate edits between backups.\n",
+      "tasks": [
+        {
+          "title": "Scaffold, config and sandbox",
+          "goal": "A safe place to break things while you learn.",
+          "prompt": "\nImplement Task 1 from PLAN.md only.\n\nSet up the package, dependencies and pytest. Write the config loader with validation (sources exist, destination is not inside a source, retention numbers are non-negative, clear error messages). Create scripts/sandbox.py with two commands: \"init\" builds ./sandbox/sources with a few nested folders, about 50 small files, a node_modules folder and some .DS_Store files, plus an empty ./sandbox/backups; \"mutate\" randomly adds, edits and deletes a few files and prints what it changed. Add an example config.yaml pointing at the sandbox.\n",
+          "done": [
+            "Bad configs fail with clear messages.",
+            "The sandbox can be created and mutated on demand."
+          ]
+        },
+        {
+          "title": "Scanner and manifest",
+          "goal": "Know exactly what is in the sources right now.",
+          "prompt": "\nImplement Task 2 from PLAN.md: scanning and manifests.\n\nWalk every source, apply exclude patterns to both files and folders (an excluded folder is not entered at all), and build a manifest entry per file: relative path (prefixed with the source name), size, mtime and SHA-256 computed in chunks. Skip unreadable files with a warning instead of failing. Write and read manifest.json with a format version field.\n\nTest exclusions, nested folders, an unreadable file (chmod 000) and round-tripping the manifest.\n",
+          "done": [
+            "node_modules and .DS_Store never appear in the manifest.",
+            "Unreadable files are reported, not fatal."
+          ]
+        },
+        {
+          "title": "Incremental snapshot",
+          "goal": "Fast backups that only spend space on changes.",
+          "prompt": "\nImplement Task 3 from PLAN.md: the backup command.\n\nCreate the snapshot in a temporary folder named with a .partial suffix. For each file, if the previous snapshot has the same path with the same size and mtime, hard-link it; otherwise copy it with shutil.copy2. Fall back to copying if hard-linking fails. Write manifest.json and report.txt (added, modified, deleted, bytes copied, duration), then atomically rename the folder to its final timestamp name and update a \"latest\" pointer. On startup, clean up any leftover .partial folders.\n\nTest: first backup copies everything; a second backup with no changes copies zero bytes; after \"sandbox mutate\" only changed files are copied. Run it on the sandbox and show me both reports.\n",
+          "done": [
+            "A no-change backup copies 0 bytes but looks complete.",
+            "An interrupted run leaves no folder that looks like a valid snapshot."
+          ]
+        },
+        {
+          "title": "Verify, list and diff",
+          "goal": "Trust your backups and see what changed over time.",
+          "prompt": "\nImplement Task 4 from PLAN.md: verify, list and diff.\n\nverify re-hashes every file in a snapshot (or all snapshots with --all) and reports missing, extra and corrupted files, exiting with code 1 if anything is wrong. list shows each snapshot with date, file count, change counts and real disk usage (counting hard-linked data only once). diff A B shows added, modified and deleted paths between two snapshots using their manifests.\n\nTest verify by corrupting one byte of a backed-up file, and diff across two mutated backups.\n",
+          "done": [
+            "A single flipped byte is detected by verify.",
+            "list shows realistic disk usage, not N times the full size."
+          ]
+        },
+        {
+          "title": "Retention and prune",
+          "goal": "Keep history without filling the disk.",
+          "prompt": "\nImplement Task 5 from PLAN.md: retention.\n\nWrite a pure function that, given a list of snapshot datetimes and the policy (keep_last, daily, weekly, monthly), returns which to keep and why. Snapshots matching several rules are kept once. prune applies it, deleting only folders that match the snapshot naming pattern inside the destination, never \"latest\" or anything else; --dry-run prints the plan.\n\nTest the policy with a generated list of 120 daily snapshots and check the exact expected survivors, then show me a dry run on the sandbox.\n",
+          "done": [
+            "The policy keeps exactly the expected snapshots.",
+            "prune can never delete outside the snapshot folders."
+          ]
+        },
+        {
+          "title": "Restore",
+          "goal": "The only reason backups exist: getting files back.",
+          "prompt": "\nImplement Task 6 from PLAN.md: restore.\n\nrestore <snapshot|latest> [--path relative/path] [--to folder] restores a whole snapshot, a subfolder or one file. By default it restores into ./restored/<snapshot-name>/ and never overwrites. With --in-place it writes back to the original locations, but only after printing what will be overwritten and asking for confirmation (or --yes). Verify each restored file's hash against the manifest.\n\nWrite a round-trip test: backup, mutate, backup, then restore the first snapshot and assert it matches the original sandbox exactly.\n",
+          "done": [
+            "Restoring the first snapshot reproduces the original files exactly.",
+            "In-place restore always asks first."
+          ]
+        },
+        {
+          "title": "CLI, scheduling and docs",
+          "goal": "Set it and forget it.",
+          "prompt": "\nImplement Task 7 from PLAN.md: CLI and scheduling.\n\nExpose \"python -m backup_automator\" with backup, verify, list, diff, prune and restore, plus a global --config option. Make backup also run prune after a successful snapshot if \"auto_prune: true\" is set. Add a \"schedule\" command that prints a ready-to-use macOS launchd plist and an equivalent cron line for a daily run at a chosen time, with logs written to a file; do not install it automatically.\n\nWrite README.md covering setup, a recommended config, how to test a restore, and the 3-2-1 backup rule. Run the full test suite and a complete demo on the sandbox.\n",
+          "done": [
+            "schedule prints a valid plist and cron line.",
+            "README explains how to practise a restore."
+          ]
+        }
+      ],
+      "acceptance": [
+        "Unchanged files cost no extra space in new snapshots.",
+        "Interrupted backups never look complete.",
+        "verify detects corruption; restore reproduces files exactly.",
+        "prune never touches anything outside the snapshot folders.",
+        "All tests pass."
+      ],
+      "stretch": [
+        "<b>Encryption:</b> encrypt snapshots at rest with the cryptography library.",
+        "<b>Notifications:</b> desktop or email alert when a backup fails or verify finds problems.",
+        "<b>Zip export:</b> package any snapshot as a dated .zip for off-site storage.",
+        "<b>Health report:</b> weekly summary of size growth, slowest runs and largest new files."
+      ],
+      "tips": [
+        "Treat any code that deletes files as high risk: ask Claude to explain exactly which paths it can ever delete before you run prune for the first time."
+      ]
+    },
+    {
+      "number": 5,
+      "slug": "notes-to-website",
+      "name": "Notes to Website",
+      "tagline": "Turn a folder of Markdown notes into a fast, good-looking personal website with navigation, tags and search, rebuilt automatically when you save.",
+      "meta": [
+        [
+          "Difficulty",
+          "Intermediate"
+        ],
+        [
+          "Time",
+          "4 - 5 hours"
+        ],
+        [
+          "Stack",
+          "Python 3.10+, markdown-it-py (or Markdown), Jinja2, PyYAML, watchdog, pytest"
+        ],
+        [
+          "You will learn",
+          "Static site generation, templating, front matter, link handling, client-side search, file watching and live reload"
+        ]
+      ],
+      "overview": [
+        "Many people keep notes, guides or documentation as Markdown files. Sharing them as a proper website usually means learning a big framework. <b>notes-to-website</b> is a small static site generator you build yourself: point it at a folder of .md files and it produces a complete website of plain HTML, CSS and a little JavaScript that can be hosted anywhere for free (GitHub Pages, Netlify) or opened from disk.",
+        "Folder structure becomes navigation, front matter adds titles, dates and tags, links between notes just work, and a built-in search box finds any page instantly. While you write, a local server rebuilds the site and refreshes the browser every time you save a file."
+      ],
+      "features": [
+        "<b>Markdown to HTML:</b> headings, tables, code blocks with syntax highlighting, images and callouts.",
+        "<b>Front matter:</b> title, date, tags, draft flag, description for SEO.",
+        "<b>Navigation:</b> sidebar from the folder tree, breadcrumbs, previous/next links.",
+        "<b>Smart links:</b> [[Note name]] wiki links and relative .md links converted to page URLs; broken links reported.",
+        "<b>Tags and index pages:</b> one page per tag, a home page with recent notes.",
+        "<b>Search:</b> a JSON index and a small script for instant client-side search.",
+        "<b>Dev server:</b> watch mode with automatic rebuild and browser live reload.",
+        "<b>Light and dark theme</b>, responsive layout, sitemap.xml and RSS feed."
+      ],
+      "example": {
+        "title": "Input and output",
+        "code": "\nnotes/                                site/\n  index.md                              index.html\n  guides/                               guides/\n    getting-started.md      build -->     getting-started/index.html\n    python-tips.md                        python-tips/index.html\n  recipes/                              recipes/...\n    pancakes.md                         tags/python/index.html\n  images/diagram.png                    search-index.json\n                                        assets/style.css, search.js\n---                                     sitemap.xml, feed.xml\ntitle: Python tips\ndate: 2026-11-20\ntags: [python, productivity]\n---\nSee also [[Getting started]].\n"
+      },
+      "prereqs": [
+        "Python 3.10 or newer.",
+        "Basic Markdown knowledge (headings, lists, links). HTML/CSS knowledge helps but is not required.",
+        "Optional: a GitHub account to publish the result with GitHub Pages."
+      ],
+      "plan_prompt": "\nI want to build a Python static site generator called notes-to-website. Do not write code yet; create PLAN.md only.\n\nWhat it does: reads a folder of Markdown notes (nested folders allowed) with optional YAML front matter (title, date, tags, draft, description) and writes a complete static website to an output folder. Folder structure becomes the sidebar navigation; each note becomes <path>/index.html (clean URLs); it adds breadcrumbs and previous/next links, converts [[Wiki links]] and relative .md links into correct page URLs and reports broken links, copies images and other assets, renders code blocks with syntax highlighting, generates tag pages and a home page with recent notes, a search-index.json plus a small vanilla-JS search box, sitemap.xml and an RSS feed. Drafts are excluded unless --drafts is passed. A \"serve\" command runs a local server that watches the notes folder, rebuilds on change and live-reloads the browser.\n\nConstraints: Python 3.10+, markdown-it-py (or Markdown), Pygments, Jinja2, PyYAML, watchdog, pytest. No JavaScript build tools or frameworks. Output must be pure static files that work when hosted in a subfolder (configurable base URL). The theme must be responsive, accessible and support light and dark mode.\n\nIn PLAN.md include architecture (load, parse, link-resolve, render, write), the template structure, CLI, 7-8 small tasks with acceptance criteria, and how to publish to GitHub Pages. The first task must create a sample notes folder that exercises every feature.\n",
+      "tasks": [
+        {
+          "title": "Scaffold and sample notes",
+          "goal": "Content that tests every feature before writing the generator.",
+          "prompt": "\nImplement Task 1 from PLAN.md only.\n\nSet up the package, dependencies and pytest. Create sample_notes/ with about 12 notes in 3 nested folders: a home page, notes with and without front matter, tags shared across folders, a draft, a note with a table, code blocks in two languages, an image, [[Wiki links]] (including one with a custom label and one broken), relative .md links, and a note whose title contains special characters and accents. Add a site.yaml with site title, author, base_url and theme options.\n",
+          "done": [
+            "Sample notes cover every feature listed in the plan.",
+            "There is at least one broken link on purpose."
+          ]
+        },
+        {
+          "title": "Load notes and front matter",
+          "goal": "Build an in-memory model of the whole site.",
+          "prompt": "\nImplement Task 2 from PLAN.md: loading.\n\nWalk the notes folder and build a Page object for each .md file: source path, slug and output URL (clean URLs, lowercase, accents transliterated), front matter parsed with PyYAML, title fallback (front matter, then first heading, then filename), date fallback (front matter, then file modified date), tags normalized to lowercase slugs, draft flag and raw Markdown body. Invalid front matter must report the file and line, not crash the whole build.\n\nTest slugs, every fallback and invalid YAML.\n",
+          "done": [
+            "Every sample note becomes a Page with a sensible title and URL.",
+            "Bad front matter names the file that caused it."
+          ]
+        },
+        {
+          "title": "Markdown rendering and link resolution",
+          "goal": "Turn note content into correct HTML with working links.",
+          "prompt": "\nImplement Task 3 from PLAN.md: rendering and links.\n\nRender Markdown to HTML with tables and fenced code highlighted by Pygments (CSS classes, not inline styles). Before rendering, resolve [[Note]] and [[Note|label]] by title or filename (case-insensitive), and rewrite relative .md links and image paths to their final URLs, respecting base_url. Collect every unresolved link with source file and line, show them as a warning list at the end of the build, and render them with a visible \"broken-link\" CSS class. Add a heading-anchor id to each heading for deep links.\n\nTest wiki links, relative links from nested folders, images, and broken-link reporting.\n",
+          "done": [
+            "All intentional links work; the broken one is reported with its file and line.",
+            "Links still work when base_url is a subfolder."
+          ]
+        },
+        {
+          "title": "Templates and theme",
+          "goal": "Make it look good and easy to navigate.",
+          "prompt": "\nImplement Task 4 from PLAN.md: templates and theme.\n\nCreate Jinja2 templates (base, page, tag, index) with: header with site title and search box, sidebar navigation built from the folder tree with the current page highlighted, breadcrumbs, title, date and tags, previous/next links within the same folder, and a footer. Write one hand-crafted CSS file: responsive (sidebar collapses on mobile), readable typography, light and dark mode via prefers-color-scheme, styled code blocks and tables, visible focus states. Write the build step that renders every non-draft page into the output folder and copies assets.\n\nBuild the sample site and open it for me in the browser.\n",
+          "done": [
+            "The site looks good on desktop and phone widths.",
+            "Dark mode works, and keyboard navigation is visible."
+          ]
+        },
+        {
+          "title": "Tags, home page, sitemap and feed",
+          "goal": "Help readers and search engines discover content.",
+          "prompt": "\nImplement Task 5 from PLAN.md: index pages and feeds.\n\nGenerate /tags/ (all tags with counts), /tags/<tag>/ for each tag, and a home page that renders index.md if present followed by the 10 most recent notes. Generate sitemap.xml and an RSS 2.0 feed.xml of the 20 most recent notes with absolute URLs from base_url and properly escaped content. Drafts are excluded everywhere unless --drafts.\n\nTest the tag counts, the ordering of recent notes, and that feed.xml and sitemap.xml are well-formed XML.\n",
+          "done": [
+            "Tag pages list the right notes.",
+            "The feed validates as well-formed XML."
+          ]
+        },
+        {
+          "title": "Client-side search",
+          "goal": "Find any note instantly with no server.",
+          "prompt": "\nImplement Task 6 from PLAN.md: search.\n\nAt build time write search-index.json with title, URL, tags and plain-text content (Markdown stripped, truncated to a sensible length) for each page. Write assets/search.js in vanilla JavaScript: loads the index on first focus of the search box, matches case- and accent-insensitively across title (weighted higher), tags and content, shows up to 8 results in a dropdown with a highlighted snippet, and supports arrow keys, Enter and Escape. Keep it under about 150 lines.\n\nBuild the site and show me a search for a word that appears only in one note's body.\n",
+          "done": [
+            "Searching without accents finds accented words.",
+            "Search is fully usable with the keyboard."
+          ]
+        },
+        {
+          "title": "Dev server, CLI and publishing",
+          "goal": "Write notes and see the site update live, then publish it.",
+          "prompt": "\nImplement Task 7 from PLAN.md: serve, CLI and publishing.\n\nExpose \"python -m notes2site\" with build (--notes, --out, --drafts, --base-url) and serve (--port). serve builds once, serves the output folder, watches the notes folder and templates with watchdog, rebuilds on change (debounced) and live-reloads open browser tabs using a tiny Server-Sent Events endpoint; the reload script is only injected in serve mode. Build should clean the output folder safely (only if it contains a marker file the tool created).\n\nAdd an end-to-end test that builds the samples into a temp folder and checks key files exist. Write README.md including a GitHub Actions workflow that builds and deploys to GitHub Pages. Then start serve, edit a sample note, and show me that the page updates.\n",
+          "done": [
+            "Saving a note refreshes the browser within about a second.",
+            "The output folder is never wiped unless the tool created it.",
+            "README includes a working GitHub Pages workflow."
+          ]
+        }
+      ],
+      "acceptance": [
+        "Every sample note renders, with working navigation and links.",
+        "Broken links are reported with file and line.",
+        "The site works from a subfolder URL and from GitHub Pages.",
+        "Search, dark mode and mobile layout all work.",
+        "All tests pass."
+      ],
+      "stretch": [
+        "<b>Backlinks:</b> show \"Linked from\" at the bottom of each note.",
+        "<b>Graph view:</b> a small interactive graph of how notes link to each other.",
+        "<b>Incremental builds:</b> only re-render pages whose source or dependencies changed.",
+        "<b>AI summaries:</b> use the Claude API at build time to write missing descriptions for SEO and the home page."
+      ],
+      "tips": [
+        "Ask Claude to check the built site at phone width and in dark mode, not only on a desktop screen."
+      ]
+    },
+    {
+      "number": 6,
+      "slug": "invoice-generator",
+      "name": "Invoice Generator",
+      "tagline": "Fill in a spreadsheet, run one command, and get professional, numbered PDF invoices for every client, plus an invoice register.",
+      "meta": [
+        [
+          "Difficulty",
+          "Beginner - Intermediate"
+        ],
+        [
+          "Time",
+          "3 - 4 hours"
+        ],
+        [
+          "Stack",
+          "Python 3.10+, openpyxl, reportlab (or Jinja2 + WeasyPrint), PyYAML, pytest"
+        ],
+        [
+          "You will learn",
+          "Reading Excel files, money calculations without rounding errors, generating branded PDFs, sequential numbering, audit trails"
+        ]
+      ],
+      "overview": [
+        "In many small businesses and freelance practices, invoices are still made by copying last month's Word file, changing the client and amounts by hand, and hoping the totals and invoice number are right. It is slow and errors are embarrassing.",
+        "<b>invoice-generator</b> reads a simple Excel workbook with a Clients sheet and a Line items sheet, calculates subtotals, discounts and taxes correctly, assigns the next invoice numbers, and produces one branded PDF per invoice. Every issued invoice is recorded in a register so numbers are never reused, and nothing is ever sent automatically: you review the PDFs first."
+      ],
+      "features": [
+        "<b>Excel input:</b> Clients (name, tax ID, address, email, currency, payment terms) and Line items (client, description, quantity, unit price, tax rate, discount).",
+        "<b>Correct math:</b> Decimal arithmetic, per-line and per-invoice rounding rules, multiple tax rates shown separately.",
+        "<b>Numbering:</b> sequential, configurable format such as <i>INV-2026-0042</i>, never reused.",
+        "<b>Branded PDF:</b> logo, company details, client block, items table, totals, due date, payment instructions and notes.",
+        "<b>Register:</b> invoices.xlsx with number, client, dates, totals and status.",
+        "<b>Validation:</b> missing client data, negative quantities or unknown clients stop the run before anything is numbered."
+      ],
+      "example": {
+        "title": "Input and output",
+        "code": "\nbilling-november.xlsx                    out/2026-11/\n  Clients                                  INV-2026-0042_acme-corp.pdf\n    Acme Corp | B12345678 | net 30         INV-2026-0043_blue-studio.pdf\n    Blue Studio | ...           -->        INV-2026-0044_northwind.pdf\n  Line items                             invoices.xlsx  (register, appended)\n    Acme Corp | Consulting | 12 h | 85.00\n    Acme Corp | Travel     | 1    | 140.00\n"
+      },
+      "prereqs": [
+        "Python 3.10 or newer.",
+        "Your company details and a logo (PNG) if you want real branding; Task 1 creates fake ones.",
+        "Check your local invoicing rules (required fields, tax wording). The tool formats invoices; it does not give tax advice."
+      ],
+      "plan_prompt": "\nI want to build a Python command-line tool called invoice-generator. Do not write any code yet; create a PLAN.md only.\n\nWhat it does: reads an Excel workbook with two sheets, Clients (name, tax ID, address, email, currency, payment terms in days) and Line items (client name, description, quantity, unit price, tax rate, optional discount %), plus a company.yaml with my company details, logo path, invoice number format (e.g. INV-{year}-{seq:04d}), default notes and payment instructions. It groups line items by client, validates everything, calculates subtotal, discounts, tax per rate and total using Decimal with explicit rounding, assigns sequential invoice numbers from a persistent counter, renders one branded PDF per invoice, and appends each invoice to a register workbook (invoices.xlsx). A --dry-run shows what would be issued without numbering anything.\n\nConstraints: Python 3.10+, openpyxl, reportlab (or Jinja2 + WeasyPrint if you think HTML templates are simpler; justify the choice), PyYAML, pytest. Invoice numbers must never be reused or skipped, even if the run fails halfway. Nothing is emailed.\n\nIn PLAN.md include architecture, data model, the numbering strategy, CLI, 6-8 small tasks with acceptance criteria and a test strategy for the money calculations. The first task must create a sample workbook, company.yaml and placeholder logo.\n",
+      "tasks": [
+        {
+          "title": "Scaffold and sample billing data",
+          "goal": "Realistic input files to develop against.",
+          "prompt": "\nImplement Task 1 from PLAN.md only.\n\nSet up the package, dependencies and pytest. Write scripts/make_samples.py that creates samples/billing.xlsx with 4 clients (one with a different currency, one missing its tax ID on purpose) and about 15 line items (mixed tax rates, one discount, one line for a client that does not exist), plus samples/company.yaml and a simple placeholder logo PNG generated with Pillow. Show me the sheets as tables.\n",
+          "done": [
+            "The workbook opens in Excel and contains deliberate errors to catch.",
+            "company.yaml contains every field the invoice needs."
+          ]
+        },
+        {
+          "title": "Load and validate",
+          "goal": "Stop bad data before any invoice exists.",
+          "prompt": "\nImplement Task 2 from PLAN.md: loading and validation.\n\nRead both sheets with openpyxl into typed dataclasses (amounts as Decimal, never float), tolerating extra blank rows and trimmed header names. Validate: every line item's client exists, required client fields are present, quantity and price are positive, tax rates are within 0-100, currency codes are valid. Collect all problems with sheet name and row number and print them together, then stop.\n\nTest each validation rule. Run on the samples and show me the error list.\n",
+          "done": [
+            "Every deliberate error is reported with its sheet and row.",
+            "No floats are used for money."
+          ]
+        },
+        {
+          "title": "Invoice calculations",
+          "goal": "Totals an accountant would sign off on.",
+          "prompt": "\nImplement Task 3 from PLAN.md: calculations.\n\nWrite pure functions that group valid line items per client and compute: line net (quantity x price minus discount), subtotal, tax amount per tax rate, and total, rounding half-up to 2 decimals at the points defined in the plan. Compute the issue date (today, overridable) and due date from the client's payment terms.\n\nWrite table-driven tests with hand-calculated expected values, including mixed tax rates, discounts and amounts that expose rounding errors (e.g. 3 x 0.333).\n",
+          "done": [
+            "All hand-calculated examples match to the cent.",
+            "Tax is shown per rate, not just one lump sum."
+          ]
+        },
+        {
+          "title": "Safe sequential numbering",
+          "goal": "Invoice numbers that are never duplicated or skipped.",
+          "prompt": "\nImplement Task 4 from PLAN.md: numbering.\n\nStore the counter in a small JSON or SQLite file next to the register. Reserve numbers only after all PDFs for the run have been rendered successfully to a temporary folder; then assign, move the files into place and update counter and register together, so a failed run leaves no gaps. Format numbers with the pattern from company.yaml, resetting the sequence each year if the pattern contains {year}. Refuse to run if the register and counter disagree.\n\nTest: normal run, simulated failure mid-run (no number consumed), and year rollover.\n",
+          "done": [
+            "A failed run consumes no numbers.",
+            "Sequence restarts correctly in a new year."
+          ]
+        },
+        {
+          "title": "PDF invoice layout",
+          "goal": "An invoice you would be happy to send.",
+          "prompt": "\nImplement Task 5 from PLAN.md: the PDF.\n\nRender each invoice with: logo and company block, INVOICE title with number, issue and due dates, client block, an items table (description, qty, unit price, tax %, line total) that continues across pages with repeated headers if long, a totals block (subtotal, tax per rate, total in bold with currency), payment instructions and notes, and page X of Y in the footer. Use the currency's symbol and formatting.\n\nGenerate invoices from the samples (after fixing the sample errors) and show me the first page of one as an image.\n",
+          "done": [
+            "Long invoices flow onto a second page cleanly.",
+            "Totals in the PDF match the calculation tests."
+          ]
+        },
+        {
+          "title": "Register, CLI and docs",
+          "goal": "A complete monthly billing routine.",
+          "prompt": "\nImplement Task 6 from PLAN.md: register and CLI.\n\nAppend each issued invoice to invoices.xlsx (number, client, issue date, due date, subtotal, tax, total, currency, file path, status \"issued\") with formatted columns. Expose \"python -m invoicer issue billing.xlsx [--dry-run] [--date YYYY-MM-DD]\" and \"python -m invoicer list [--client X] [--overdue]\" (overdue = past due date and status not \"paid\"). Write README.md with the monthly workflow and how to mark invoices as paid in the register.\n\nRun the full test suite and a complete dry run followed by a real run on the samples.\n",
+          "done": [
+            "Dry run numbers nothing.",
+            "list --overdue reads status from the register correctly."
+          ]
+        }
+      ],
+      "acceptance": [
+        "Money uses Decimal everywhere; totals match hand calculations.",
+        "Invoice numbers are unique, sequential and gap-free.",
+        "Invalid data stops the run before anything is issued.",
+        "PDFs look professional and handle long item lists.",
+        "All tests pass."
+      ],
+      "stretch": [
+        "<b>Email drafts:</b> create (not send) one email draft per invoice with the PDF attached.",
+        "<b>Credit notes:</b> issue a credit note that references an existing invoice.",
+        "<b>Payment reminders:</b> a weekly list of overdue invoices with a polite reminder text.",
+        "<b>Recurring billing:</b> monthly retainers generated automatically from a contracts sheet."
+      ],
+      "tips": [
+        "Ask Claude to explain where rounding happens and why; it is the most common source of one-cent differences."
+      ]
+    },
+    {
+      "number": 7,
+      "slug": "document-mail-merge",
+      "name": "Document Mail Merge",
+      "tagline": "Generate hundreds of personalized Word and PDF documents (letters, contracts, certificates) from a template and a spreadsheet.",
+      "meta": [
+        [
+          "Difficulty",
+          "Beginner"
+        ],
+        [
+          "Time",
+          "2 - 3 hours"
+        ],
+        [
+          "Stack",
+          "Python 3.10+, docxtpl (python-docx + Jinja2), openpyxl, LibreOffice (for PDF conversion), pytest"
+        ],
+        [
+          "You will learn",
+          "Templating Word documents, conditional text, data validation, batch file generation, converting DOCX to PDF"
+        ]
+      ],
+      "overview": [
+        "HR sends offer letters, training teams send certificates, sales sends personalized proposals, and administration sends contract renewals. The content is 95% the same; only names, dates, amounts and a few clauses change. Doing it by hand means copying a Word file and editing fields, which is slow and leads to letters addressed to the wrong person.",
+        "<b>document-mail-merge</b> takes a normal Word document with placeholders like <i>{{ first_name }}</i>, a spreadsheet with one row per person, and produces one document per row as DOCX and/or PDF, with consistent file names and a log of what was generated. Templates stay editable in Word by non-technical colleagues."
+      ],
+      "features": [
+        "<b>Word templates:</b> placeholders, conditional paragraphs ({% if %}), repeated table rows ({% for %}), and images such as signatures.",
+        "<b>Formatting filters:</b> dates (\"27 November 2026\"), currency, upper/title case.",
+        "<b>Validation:</b> every placeholder in the template must exist as a column; missing values are reported per row before generating anything.",
+        "<b>Output:</b> DOCX, PDF or both, named by a pattern like <i>{last_name}_{doc_type}.pdf</i>.",
+        "<b>Filters:</b> generate only rows matching a condition (e.g. department = Sales).",
+        "<b>Combined PDF:</b> optional single PDF with all documents for printing."
+      ],
+      "example": {
+        "title": "Template and result",
+        "code": "\ntemplates/offer-letter.docx              data/new-hires.xlsx\n  Dear {{ first_name }},                   first_name | last_name | role    | salary | start_date | remote\n  We are pleased to offer you the          Ana        | Ruiz      | Analyst | 42000  | 2027-01-11 | yes\n  position of {{ role }} starting on       Luis       | Mora      | Designer| 45000  | 2027-02-01 | no\n  {{ start_date|longdate }} with an\n  annual salary of {{ salary|money }}.   out/\n  {% if remote == \"yes\" %}This is a        Ruiz_offer-letter.pdf\n  remote position.{% endif %}              Mora_offer-letter.pdf\n                                           merge-log.csv\n"
+      },
+      "prereqs": [
+        "Python 3.10 or newer and Microsoft Word, LibreOffice or Google Docs to edit templates.",
+        "LibreOffice installed for PDF conversion (free). On macOS: <b>brew install --cask libreoffice</b>, or download it from libreoffice.org.",
+        "Use fake people while learning; Task 1 creates them."
+      ],
+      "plan_prompt": "\nI want to build a Python command-line tool called document-mail-merge. Do not write any code yet; create a PLAN.md only.\n\nWhat it does: takes a Word template (.docx) containing Jinja-style placeholders, conditionals and loops (using docxtpl), and an Excel or CSV data file with one row per recipient. For each row it renders a personalized DOCX, optionally converts it to PDF with LibreOffice in headless mode, and names it with a configurable pattern. Before generating, it checks that every placeholder used in the template exists as a column and reports rows with missing required values. It supports custom filters (long date, currency, title case), a --where filter to select rows, --dry-run, an optional combined PDF of all outputs, and writes merge-log.csv with row number, output file and status.\n\nConstraints: Python 3.10+, docxtpl, openpyxl, pypdf (for combining), pytest. Templates must stay easy to edit in Word by non-programmers. One bad row must not stop the others. File names must be safe on Windows and macOS.\n\nIn PLAN.md include architecture, how templates are written (a short guide for non-technical users), CLI, 6-7 small tasks with acceptance criteria. The first task must create two sample templates (an offer letter and a training certificate) and sample data.\n",
+      "tasks": [
+        {
+          "title": "Scaffold, templates and sample data",
+          "goal": "Two realistic templates and data to merge.",
+          "prompt": "\nImplement Task 1 from PLAN.md only.\n\nSet up the package, dependencies and pytest. Using python-docx, generate two templates in templates/: an offer letter (company header, placeholders, a conditional remote-work paragraph, a benefits table filled with a loop) and a landscape training certificate (large name, course, date, hours, a signature image placeholder). Create data/new-hires.xlsx (8 rows, one with a missing salary, one name with accents) and data/trainees.csv (10 rows). Write docs/TEMPLATE_GUIDE.md explaining placeholder syntax for non-technical users.\n",
+          "done": [
+            "Both templates open and look correct in Word or LibreOffice.",
+            "The guide is understandable without programming knowledge."
+          ]
+        },
+        {
+          "title": "Data loading and template checks",
+          "goal": "Catch mismatches before generating 200 wrong letters.",
+          "prompt": "\nImplement Task 2 from PLAN.md: loading and validation.\n\nLoad Excel or CSV into a list of dicts with normalized column names (trimmed, lowercase, spaces to underscores), keeping the original row number. Extract the set of variables used in a template with docxtpl's get_undeclared_template_variables. Report: placeholders with no matching column (fatal), columns not used (warning), and per-row missing values for used fields. Implement --where \"department == 'Sales'\" safely (simple comparisons only, no eval).\n\nTest each check and the where-parser. Run on the samples and show the report.\n",
+          "done": [
+            "The missing salary row is reported with its row number.",
+            "--where never executes arbitrary code."
+          ]
+        },
+        {
+          "title": "Rendering DOCX with filters",
+          "goal": "Produce correct, nicely formatted documents.",
+          "prompt": "\nImplement Task 3 from PLAN.md: rendering.\n\nRender one DOCX per row with docxtpl, registering filters: longdate (configurable locale/format), money (currency and thousands separator), title and upper. Support an image column (path to a signature file) via InlineImage. Build output names from a pattern like \"{last_name}_{template}\" with a safe-filename function (no illegal characters, accents kept or transliterated per option, de-duplicated with -2, -3). A failing row is logged and skipped.\n\nGenerate the offer letters and show me the text of two of them.\n",
+          "done": [
+            "Conditional paragraphs appear only where they should.",
+            "Dates and money are formatted consistently."
+          ]
+        },
+        {
+          "title": "PDF conversion and combined output",
+          "goal": "Ready-to-send and ready-to-print files.",
+          "prompt": "\nImplement Task 4 from PLAN.md: PDF output.\n\nConvert generated DOCX files to PDF by calling LibreOffice headless (soffice --headless --convert-to pdf) in batches, with a timeout, auto-detecting the soffice path on macOS, Windows and Linux and giving a clear message if it is not installed. Add --format docx|pdf|both and --combine to merge all PDFs into one file with pypdf, in data order.\n\nRun it on the certificates and show me one page as an image.\n",
+          "done": [
+            "PDFs match the DOCX layout, including the landscape certificate.",
+            "A missing LibreOffice produces a helpful message."
+          ]
+        },
+        {
+          "title": "CLI, log and docs",
+          "goal": "A tool an office colleague can run.",
+          "prompt": "\nImplement Task 5 from PLAN.md: CLI and logging.\n\nExpose \"python -m mailmerge run --template X --data Y [--out folder] [--format] [--name-pattern] [--where] [--combine] [--dry-run]\" and \"python -m mailmerge check --template X --data Y\" (validation only). Write merge-log.csv with row, recipient, output files, status and error. Print a summary at the end. Update README.md with a step-by-step example for HR (offer letters) and for training (certificates).\n\nRun the full test suite and both examples end to end.\n",
+          "done": [
+            "check finds problems without producing files.",
+            "merge-log.csv accounts for every row."
+          ]
+        }
+      ],
+      "acceptance": [
+        "Every row produces a document or a logged, explained error.",
+        "Template problems are found before any file is written.",
+        "Non-programmers can edit the templates using TEMPLATE_GUIDE.md.",
+        "DOCX and PDF outputs look identical.",
+        "All tests pass."
+      ],
+      "stretch": [
+        "<b>Email drafts:</b> create one draft per recipient with their PDF attached (never auto-send).",
+        "<b>Excel output:</b> personalized spreadsheets from an .xlsx template.",
+        "<b>Multi-language:</b> pick the template per row from a language column.",
+        "<b>Simple UI:</b> a local web form (Flask) to choose template and data and download a zip."
+      ],
+      "tips": [
+        "If a placeholder is not replaced, it is often because Word split it into several internal \"runs\". Ask Claude to explain this and how to retype the placeholder."
+      ]
+    },
+    {
+      "number": 8,
+      "slug": "timesheet-processor",
+      "name": "Timesheet Processor",
+      "tagline": "Collect every employee's weekly timesheet, catch errors, and produce hours per project, overtime and payroll-ready summaries automatically.",
+      "meta": [
+        [
+          "Difficulty",
+          "Intermediate"
+        ],
+        [
+          "Time",
+          "3 - 4 hours"
+        ],
+        [
+          "Stack",
+          "Python 3.10+, openpyxl, pandas, PyYAML, pytest"
+        ],
+        [
+          "You will learn",
+          "Consolidating many Excel files, time arithmetic, business rules as configuration, exception reporting, formatted Excel output"
+        ]
+      ],
+      "overview": [
+        "Every Monday someone opens a dozen timesheet files, checks that people filled them in, notices that someone wrote 9:00 to 17:30 with a 1 hour lunch and calculated 8 hours, chases the people who forgot, and finally types totals into a payroll sheet and a project billing sheet. It is repetitive, error prone and nobody's favourite job.",
+        "<b>timesheet-processor</b> reads all timesheets from a shared folder, recalculates hours from start/end/break times, applies your company rules (daily and weekly overtime, weekends, holidays), flags anything suspicious, lists who is missing, and writes one tidy workbook with sheets for payroll, project hours and exceptions, plus a short message you can send to the people who need to fix something."
+      ],
+      "features": [
+        "<b>Batch input:</b> one Excel file per employee per week, using a shared template.",
+        "<b>Recalculation:</b> hours from start, end and break; overnight shifts handled.",
+        "<b>Rules in YAML:</b> standard day and week, overtime thresholds and multipliers, weekend and holiday rates, holiday calendar.",
+        "<b>Checks:</b> missing days, overlapping entries, more than N hours in a day, entries without a project code, unknown project codes, totals that differ from the employee's own.",
+        "<b>Missing submissions:</b> compares against the employee list.",
+        "<b>Outputs:</b> summary workbook (Payroll, Projects, Daily detail, Exceptions) and a text file of reminder messages per employee."
+      ],
+      "example": {
+        "title": "Folder and result",
+        "code": "\ntimesheets/2026-W48/                     reports/2026-W48-summary.xlsx\n  ana.ruiz_2026-W48.xlsx                   Payroll    : regular, overtime, weekend, holiday hours\n  luis.mora_2026-W48.xlsx      -->         Projects   : hours per project and per person\n  sam.lee_2026-W48.xlsx                    Detail     : every entry, recalculated\n  (maria.diaz missing)                     Exceptions : 5 issues, 1 missing timesheet\n                                         reports/2026-W48-reminders.txt\n"
+      },
+      "prereqs": [
+        "Python 3.10 or newer.",
+        "Your company's rules for overtime and holidays (Task 1 uses example rules you can change).",
+        "Fake employee data while learning; real timesheets contain personal data, so keep them out of the repository."
+      ],
+      "plan_prompt": "\nI want to build a Python command-line tool called timesheet-processor. Do not write any code yet; create a PLAN.md only.\n\nWhat it does: for a given ISO week, reads every timesheet workbook in a folder (one per employee, standard template: header with employee ID and week, then rows with date, project code, start time, end time, break minutes, notes, and the employee's own total). It recalculates hours (handling overnight shifts), applies rules from rules.yaml (standard daily and weekly hours, daily and weekly overtime thresholds, weekend and public-holiday categories, holiday calendar), validates entries (overlaps, missing weekdays, too many hours per day, missing or unknown project codes from projects.csv, employee total differs from recalculated total), detects missing submissions using employees.csv, and writes a summary workbook with sheets Payroll, Projects, Detail and Exceptions, plus a reminders text file with one friendly message per employee who must fix something.\n\nConstraints: Python 3.10+, openpyxl, pandas, PyYAML, pytest. All rules come from configuration, not code. Times may be typed as Excel times, \"9:00\", \"09.00\" or \"9am\"; parse them robustly or flag them. A broken file must not stop the others.\n\nIn PLAN.md include architecture, the template layout, rule precedence (e.g. holiday beats weekend beats overtime), CLI, 6-8 small tasks with acceptance criteria. The first task must generate a template, config files and a week of sample timesheets containing every kind of error.\n",
+      "tasks": [
+        {
+          "title": "Scaffold, template and sample week",
+          "goal": "A realistic week of timesheets with known problems.",
+          "prompt": "\nImplement Task 1 from PLAN.md only.\n\nSet up the package, dependencies and pytest. Create the blank timesheet template, rules.yaml (8 h/day, 40 h/week, overtime x1.5 after 8 h/day or 40 h/week, weekend x1.5, holiday x2, one holiday in the sample week), employees.csv (6 people) and projects.csv. Write scripts/make_samples.py that generates timesheets for week 2026-W48 for 5 of the 6 employees, including: an overnight shift, an overlap, a day over 12 hours, a missing project code, an unknown project, a wrong self-calculated total, times typed in different formats, and one corrupted file. Write the expected correct totals to samples/expected.json.\n",
+          "done": [
+            "One employee has no timesheet on purpose.",
+            "expected.json holds the correct totals for checking later."
+          ]
+        },
+        {
+          "title": "Read timesheets and parse times",
+          "goal": "Turn every file into clean, comparable records.",
+          "prompt": "\nImplement Task 2 from PLAN.md: reading and parsing.\n\nRead each workbook with openpyxl, locate the header and the entry rows, and produce Entry records (employee, date, project, start, end, break, notes, file, row). Parse times from Excel time values, \"9:00\", \"09.00\", \"9am\" and \"17h30\"; anything else becomes a parse error with file and row. Check the file's week and employee ID match the folder week and employees.csv. A corrupted file is reported and skipped.\n\nTest the time parser with a table of inputs, and the reader against the samples.\n",
+          "done": [
+            "All time formats in the samples parse or are flagged precisely.",
+            "The corrupted file is reported, not fatal."
+          ]
+        },
+        {
+          "title": "Hours and rule engine",
+          "goal": "Calculate exactly what each person should be paid for.",
+          "prompt": "\nImplement Task 3 from PLAN.md: calculations.\n\nCompute worked minutes per entry (end - start - break, adding 24 h for overnight shifts), then per day and per week. Classify minutes into regular, daily overtime, weekly overtime, weekend and holiday using rules.yaml and the precedence from PLAN.md, without counting any minute twice. Keep everything in integer minutes and convert to hours only for output.\n\nWrite focused tests for each rule and their combinations, then check the totals for all employees against samples/expected.json.\n",
+          "done": [
+            "Totals match expected.json for every employee.",
+            "No minute is counted in two categories."
+          ]
+        },
+        {
+          "title": "Validation and exceptions",
+          "goal": "Find the problems a careful reviewer would find.",
+          "prompt": "\nImplement Task 4 from PLAN.md: validation.\n\nProduce Exception records (employee, date, severity error/warning, type, message, file, row) for: overlapping entries, missing weekdays (excluding holidays), days over the configured maximum, missing or unknown project codes, self-reported total differing from the recalculated one by more than 5 minutes, and missing submissions. Keep messages short and human, e.g. \"Tue 24 Nov: entries 09:00-13:00 and 12:30-15:00 overlap\".\n\nTest every check. Run on the samples and list the exceptions.\n",
+          "done": [
+            "Every planted problem appears exactly once.",
+            "Messages make sense to a non-technical reader."
+          ]
+        },
+        {
+          "title": "Summary workbook and reminders",
+          "goal": "Outputs payroll and project managers can use directly.",
+          "prompt": "\nImplement Task 5 from PLAN.md: outputs.\n\nWrite reports/<week>-summary.xlsx with sheets: Payroll (one row per employee, hours per category, totals, status OK / needs review), Projects (pivot of hours per project per person with totals), Detail (all recalculated entries) and Exceptions. Format with bold headers, frozen panes, hour formats, column widths, autofilter, and highlight rows that need review. Write <week>-reminders.txt with one short, polite message per employee listing what to fix, and a list of missing submissions.\n\nGenerate the reports for the samples and show me the Payroll sheet as a table.\n",
+          "done": [
+            "The workbook is readable without any explanation.",
+            "Reminders are friendly and specific."
+          ]
+        },
+        {
+          "title": "CLI, docs and weekly routine",
+          "goal": "Make Monday morning a one-command job.",
+          "prompt": "\nImplement Task 6 from PLAN.md: CLI and docs.\n\nExpose \"python -m timesheets process --week 2026-W48 [--folder] [--out]\" (default week: the previous ISO week) and \"python -m timesheets template\" (writes a blank template for distribution). Exit code 1 if there are errors. Add an end-to-end test using the samples. Write README.md describing the weekly routine, how to change rules in rules.yaml, and a data-privacy note (timesheets are personal data; keep them out of git). Run the full test suite.\n",
+          "done": [
+            "Default week is the previous ISO week.",
+            "README explains how to change overtime rules without code."
+          ]
+        }
+      ],
+      "acceptance": [
+        "Totals match the expected values for every sample employee.",
+        "All planted errors and the missing submission are reported.",
+        "Changing rules.yaml changes results without touching code.",
+        "One broken file never stops the run.",
+        "All tests pass."
+      ],
+      "stretch": [
+        "<b>Monthly view:</b> aggregate weeks into a month for payroll cut-off dates.",
+        "<b>Email reminders:</b> create drafts to each employee with their exceptions.",
+        "<b>Billing:</b> multiply project hours by client rates and feed the Invoice Generator (challenge 6).",
+        "<b>Dashboard:</b> an HTML page with hours per project trend over the last 12 weeks."
+      ],
+      "tips": [
+        "Ask Claude to explain the rule precedence with one concrete example day before it writes the rule engine. Disagreements are much cheaper to fix in words than in code."
+      ]
+    },
+    {
+      "number": 9,
+      "slug": "deadline-reminder",
+      "name": "Deadline Reminder",
+      "tagline": "Never miss a contract renewal, license expiry, certification or filing date again: one spreadsheet, automatic daily digests and calendar alerts.",
+      "meta": [
+        [
+          "Difficulty",
+          "Beginner - Intermediate"
+        ],
+        [
+          "Time",
+          "2 - 3 hours"
+        ],
+        [
+          "Stack",
+          "Python 3.10+, openpyxl, Jinja2, smtplib, icalendar (optional), pytest"
+        ],
+        [
+          "You will learn",
+          "Date logic and recurrence, reminder windows, email templating, calendar files, scheduled jobs, safe defaults for sending"
+        ]
+      ],
+      "overview": [
+        "Offices run on dates: supplier contracts that auto-renew unless cancelled 60 days before, software licenses, insurance policies, employee certifications, equipment maintenance, tax filings. They usually live in a spreadsheet that nobody opens until something has already expired.",
+        "<b>deadline-reminder</b> reads that spreadsheet every morning and decides what needs attention: items entering a reminder window, items due today and items overdue. It sends each owner a short digest of their items (or writes it to a file while you test), creates calendar events, and rolls recurring items forward once they are marked done."
+      ],
+      "features": [
+        "<b>Spreadsheet as source:</b> item, category, owner email, due date, notice period, recurrence (monthly, quarterly, yearly), status, notes.",
+        "<b>Reminder windows:</b> e.g. 60, 30, 7 and 1 days before, plus overdue; each reminder is sent only once.",
+        "<b>Per-owner digests:</b> one email per person grouping all their items, sorted by urgency.",
+        "<b>Manager summary:</b> one weekly overview of everything due in the next 90 days.",
+        "<b>Calendar:</b> an .ics file with all upcoming deadlines that anyone can subscribe to or import.",
+        "<b>Safe by default:</b> preview mode writes emails to files; real sending needs an explicit flag."
+      ],
+      "example": {
+        "title": "Example digest",
+        "code": "\nTo: ana.ruiz@example.com\nSubject: [Deadlines] 1 overdue, 2 due this week, 1 upcoming\n\nOVERDUE\n  - Fire extinguisher inspection - Office 2     due 2026-11-20 (7 days ago)\nDUE THIS WEEK\n  - Adobe licenses (12 seats) renewal           due 2026-11-30 (in 3 days)\n  - Q4 VAT filing preparation                   due 2026-12-02 (in 5 days)\nCOMING UP\n  - Cleaning services contract - cancel by      2027-01-26 (notice period 60 days)\n"
+      },
+      "prereqs": [
+        "Python 3.10 or newer.",
+        "For real sending: an SMTP account (for example a dedicated mailbox) with an app password, stored in a <b>.env</b> file that is never committed. Not needed to complete the challenge."
+      ],
+      "plan_prompt": "\nI want to build a Python command-line tool called deadline-reminder. Do not write any code yet; create a PLAN.md only.\n\nWhat it does: reads a deadlines.xlsx sheet (id, item, category, owner name, owner email, due date, notice period in days, recurrence none/monthly/quarterly/yearly, status open/done, notes). Every day it computes the \"action date\" (due date minus notice period), decides which items have entered a reminder window (configurable, e.g. 60, 30, 7, 1 days before the action date), are due today, or are overdue, and builds one digest per owner grouped by urgency. Each reminder for a given item and window is sent only once (tracked in a small state file). When a recurring item is marked done, the tool rolls the due date forward and resets its status. It also writes a weekly manager summary of the next 90 days and an .ics file with all open deadlines.\n\nConstraints: Python 3.10+, openpyxl, Jinja2 for email templates (plain text and simple HTML), smtplib, pytest. The default mode is preview (emails written to an outbox folder as .eml files); real sending requires --send and SMTP settings from environment variables. Month-end dates must roll correctly (Jan 31 + 1 month = Feb 28/29).\n\nIn PLAN.md include architecture, date rules with examples, CLI, 6-7 small tasks with acceptance criteria and how the tool should be scheduled. The first task must generate a sample spreadsheet covering every case relative to a fixed \"today\" used in tests.\n",
+      "tasks": [
+        {
+          "title": "Scaffold and sample deadlines",
+          "goal": "A spreadsheet that exercises every date rule.",
+          "prompt": "\nImplement Task 1 from PLAN.md only.\n\nSet up the package, dependencies, .gitignore (.env, state files, outbox) and pytest. Write scripts/make_samples.py that creates samples/deadlines.xlsx with about 20 items for 4 owners relative to a fixed today of 2026-11-27: overdue, due today, inside each reminder window, far in the future, items with notice periods, monthly/quarterly/yearly recurring items (one due on Jan 31), a done recurring item, and one row with an invalid date and one with an invalid email. Add config.yaml with reminder windows and sender name.\n",
+          "done": [
+            "Every case in the plan has at least one sample row.",
+            "Invalid rows are present to test validation."
+          ]
+        },
+        {
+          "title": "Load, validate and compute dates",
+          "goal": "Correct date logic, the heart of the tool.",
+          "prompt": "\nImplement Task 2 from PLAN.md: loading and date logic.\n\nLoad rows into dataclasses, reporting invalid dates, emails and recurrence values with row numbers without stopping. Write pure functions (taking \"today\" as a parameter, never calling date.today() inside): action_date, days_until, urgency bucket (overdue, today, this week, window N, later), and next_due_date for recurrences with correct month-end handling using dateutil.relativedelta or equivalent.\n\nWrite table-driven tests for every bucket and for recurrence edge cases (Jan 31 monthly, Feb 29 yearly).\n",
+          "done": [
+            "Jan 31 + 1 month gives Feb 28 (or 29 in leap years).",
+            "All logic is testable with a fixed today."
+          ]
+        },
+        {
+          "title": "Reminder decisions and state",
+          "goal": "Remind people at the right moments, exactly once.",
+          "prompt": "\nImplement Task 3 from PLAN.md: reminder decisions.\n\nFor each open item, decide which reminder windows are due today; if a window was skipped (e.g. the tool did not run for 3 days), send only the most urgent missed one. Overdue items are reminded on a configurable cadence (e.g. every 3 days), not daily. Record sent reminders (item id, window, date) in a JSON or SQLite state file, written only after the email is successfully produced.\n\nTest simulated runs across 10 consecutive days and assert the exact reminders produced each day.\n",
+          "done": [
+            "Running twice on the same day sends nothing new.",
+            "Overdue reminders follow the cadence."
+          ]
+        },
+        {
+          "title": "Email digests and outbox",
+          "goal": "Clear, short emails people actually read.",
+          "prompt": "\nImplement Task 4 from PLAN.md: emails.\n\nBuild one digest per owner with Jinja2 templates (plain text plus simple HTML) grouped by urgency, with a subject like \"[Deadlines] 1 overdue, 2 due this week\". In preview mode, write each email as an .eml file in outbox/<date>/ and print a summary. With --send, send through SMTP using settings from environment variables (host, port, user, password, from), with TLS, and stop with a clear message if any setting is missing. Never log passwords.\n\nRun preview on the samples and show me two of the generated emails.\n",
+          "done": [
+            "Preview mode never connects to a mail server.",
+            "Each owner gets a single digest."
+          ]
+        },
+        {
+          "title": "Recurrence roll-forward, calendar and summary",
+          "goal": "Keep the spreadsheet current and visible on calendars.",
+          "prompt": "\nImplement Task 5 from PLAN.md: roll-forward, calendar and manager summary.\n\nWhen a recurring item has status \"done\", update its due date to the next occurrence and set it back to \"open\" directly in deadlines.xlsx (keep a backup copy of the file first and preserve formatting). Generate deadlines.ics with one all-day event per open item on its action date, including the due date and notes in the description and stable UIDs so re-imports update rather than duplicate. Generate a weekly manager summary (next 90 days, grouped by category and owner) on the configured weekday.\n\nTest the roll-forward and validate the .ics output by parsing it back.\n",
+          "done": [
+            "A backup is made before the spreadsheet is changed.",
+            "Re-importing the .ics does not create duplicates."
+          ]
+        },
+        {
+          "title": "CLI, scheduling and docs",
+          "goal": "Runs every morning without anyone thinking about it.",
+          "prompt": "\nImplement Task 6 from PLAN.md: CLI and scheduling.\n\nExpose \"python -m deadlines run [--today YYYY-MM-DD] [--send]\", \"python -m deadlines list [--owner X] [--days 30]\" and \"python -m deadlines check\" (validation only). Print a ready-to-use cron line and macOS launchd plist for a weekday 08:00 run (do not install them). Write README.md covering the spreadsheet columns, the preview-then-send workflow and secure storage of SMTP credentials. Run the full test suite and a preview run.\n",
+          "done": [
+            "--today makes any scenario easy to reproduce.",
+            "README explains preview before real sending."
+          ]
+        }
+      ],
+      "acceptance": [
+        "Date logic is correct for windows, overdue items and month ends.",
+        "Each reminder is sent once per window; reruns are harmless.",
+        "Preview mode is the default; secrets never appear in code or logs.",
+        "Recurring items roll forward and the original file is backed up.",
+        "All tests pass."
+      ],
+      "stretch": [
+        "<b>Chat alerts:</b> post the daily digest to a Teams or Slack channel via webhook.",
+        "<b>Acknowledgement links:</b> a tiny web endpoint to mark an item done from the email.",
+        "<b>Shared sheet:</b> read deadlines from a Google Sheet or SharePoint list.",
+        "<b>Escalation:</b> copy the manager when an item is overdue for more than 7 days."
+      ],
+      "tips": [
+        "Always test with --today set to a fixed date; bugs in date logic often only appear at month ends or in leap years."
+      ]
+    },
+    {
+      "number": 10,
+      "slug": "expense-report-automator",
+      "name": "Expense Report Automator",
+      "tagline": "Drop receipts (PDFs and phone photos) into a folder and get a categorized expense report in Excel, with a single PDF of all receipts attached.",
+      "meta": [
+        [
+          "Difficulty",
+          "Intermediate - Advanced"
+        ],
+        [
+          "Time",
+          "4 - 5 hours"
+        ],
+        [
+          "Stack",
+          "Python 3.10+, Anthropic Python SDK (vision), pdfplumber, Pillow, openpyxl, pypdf, Pydantic, pytest"
+        ],
+        [
+          "You will learn",
+          "Extracting data from documents with an AI model, human review loops, policy rules, currency handling, building audit-friendly outputs"
+        ]
+      ],
+      "overview": [
+        "Expense reports are a classic office chore: collect paper and email receipts, type date, vendor and amount into a spreadsheet, choose a category, convert currencies, check the company policy, and attach scans of everything. It takes an hour per month per person and is full of typos.",
+        "<b>expense-report-automator</b> reads every receipt in a folder, uses Claude to extract the key fields from PDFs and photos, applies your expense policy, and produces a review sheet where you confirm or correct each line. After review it generates the final expense report workbook and one combined PDF of all receipts in the same order, ready to submit. A person always confirms the data before it is final."
+      ],
+      "features": [
+        "<b>Inputs:</b> PDF receipts (text extracted locally first) and JPG/PNG/HEIC photos.",
+        "<b>AI extraction:</b> date, vendor, total, tax, currency, payment method and a suggested category, with a confidence level.",
+        "<b>Policy checks:</b> per-category limits, missing receipts, weekend expenses, duplicates (same vendor, date and amount).",
+        "<b>Currency:</b> conversion to your reporting currency using a rates file you provide.",
+        "<b>Review step:</b> an Excel review sheet with flags; your corrections are always kept.",
+        "<b>Final outputs:</b> formatted expense report, combined receipts PDF numbered to match the report lines, and a usage log of API tokens."
+      ],
+      "example": {
+        "title": "Workflow",
+        "code": "\nreceipts/2026-11/                 1) extract   ->  review/2026-11-review.xlsx\n  taxi-airport.jpg                                 #  date        vendor       total  cat     flag\n  hotel-lisbon.pdf                                 1  2026-11-03  Cab Co       38.50  Travel\n  lunch-client.HEIC                                2  2026-11-04  Hotel Sol   412.00  Lodging over limit\n  office-supplies.pdf                              3  2026-11-04  Cafe Luz     64.20  Meals   low confidence\n                                  2) you review and correct in Excel\n                                  3) finalize  ->  out/2026-11-expense-report.xlsx\n                                                   out/2026-11-receipts.pdf\n"
+      },
+      "prereqs": [
+        "Python 3.10 or newer.",
+        "An Anthropic API key from the Claude Console, set as the <b>ANTHROPIC_API_KEY</b> environment variable. Never put it in code or commit it.",
+        "Receipts can contain personal and card data: use sample receipts while learning, and only process real ones you are allowed to share with the API."
+      ],
+      "plan_prompt": "\nI want to build a Python command-line tool called expense-report-automator. Do not write any code yet; create a PLAN.md only.\n\nWhat it does, in three commands. \"extract\": reads every receipt in a folder (PDF, JPG, PNG, HEIC); for PDFs with a text layer it extracts the text locally with pdfplumber, otherwise (and for images) it sends a downscaled image to the Claude API using the official Anthropic Python SDK and the latest recommended vision-capable Claude model. It requests structured output (date, vendor, total, tax, currency, payment method, suggested category from my category list, confidence low/medium/high) validated with Pydantic, applies policy rules from policy.yaml (per-category limits, weekend flag, duplicate detection), converts to my reporting currency from a rates.csv, and writes a review workbook with one row per receipt plus flags. \"finalize\": reads the reviewed workbook (my edits always win), and produces a formatted expense report (lines, totals per category, policy notes, signature block) and one combined PDF of all receipts in report order, each page stamped with its line number. \"usage\": shows API tokens and estimated cost.\n\nConstraints: Python 3.10+, anthropic, pdfplumber, Pillow (+ pillow-heif), openpyxl, pypdf, reportlab, pydantic, pytest. The API key comes only from the environment. Each receipt is sent to the API at most once (cache by file hash). Tests must run offline with a mocked client. Amounts use Decimal.\n\nIn PLAN.md include architecture, data model, the review-loop design, CLI, 7-8 small tasks with acceptance criteria and a privacy section. The first task must generate synthetic receipts (PDF and image) with known values.\n",
+      "tasks": [
+        {
+          "title": "Scaffold and synthetic receipts",
+          "goal": "Receipts whose correct values you know in advance.",
+          "prompt": "\nImplement Task 1 from PLAN.md only.\n\nSet up the package, dependencies, .gitignore and pytest. Write scripts/make_samples.py that generates about 10 fake receipts in samples/receipts/: text PDFs made with reportlab (hotel, office supplies), image receipts made with Pillow (taxi, restaurant, parking) including one slightly rotated and one in another currency, one weekend expense, one over a policy limit and a duplicate. Save the true values in samples/expected.csv. Create policy.yaml (categories with limits), rates.csv and config.yaml (reporting currency, model name).\n",
+          "done": [
+            "Receipts look plausible and expected.csv holds their true values.",
+            "The model name lives in config, not in code."
+          ]
+        },
+        {
+          "title": "Data model and local PDF text extraction",
+          "goal": "Get as much as possible without calling the API.",
+          "prompt": "\nImplement Task 2 from PLAN.md: model and local extraction.\n\nDefine the Pydantic models (ReceiptData with Decimal amounts, ISO date, currency code, category enum from policy.yaml, confidence). Write a loader that classifies each file as text-PDF, scanned-PDF or image, extracts text from text-PDFs with pdfplumber, and prepares images (EXIF orientation applied, converted to JPEG, longest side at most 1568 px) for the API. Compute a SHA-256 per file for caching.\n\nTest file classification and image preparation with the samples.\n",
+          "done": [
+            "Text PDFs are recognized and their text is extracted locally.",
+            "Images are upright and resized before any API call."
+          ]
+        },
+        {
+          "title": "Claude extraction with structured output",
+          "goal": "Reliable fields from messy receipts.",
+          "prompt": "\nImplement Task 3 from PLAN.md: AI extraction.\n\nUsing the official Anthropic Python SDK (check its current documentation for vision input and structured output / tool use), write extract_receipt(input) -> ReceiptData that sends either the extracted text or the prepared image with a system prompt that: extracts only what is visible, returns null rather than guessing, uses the total actually paid (including tips), normalizes dates to ISO, picks a category only from the allowed list, and sets confidence honestly. Validate with Pydantic and retry once with the validation error. Cache results by file hash so a receipt is never sent twice, and log input/output tokens.\n\nWrite offline tests with a mocked client: valid, invalid-then-valid, cache hit.\n",
+          "done": [
+            "Tests pass with no network access.",
+            "Re-running extraction makes zero API calls for known files."
+          ]
+        },
+        {
+          "title": "Live check against expected values",
+          "goal": "Measure accuracy before trusting it.",
+          "prompt": "\nImplement Task 4 from PLAN.md: live evaluation.\n\nWrite scripts/evaluate.py that runs extraction on all sample receipts (real API calls, only when I run it explicitly) and compares each field with samples/expected.csv, printing a table of matches and mismatches, overall accuracy per field and total tokens/cost. Run it and show me the results, then propose prompt or preprocessing changes for any mismatches. Wait for my approval before changing anything.\n",
+          "done": [
+            "You know the accuracy per field on the samples.",
+            "You know the approximate cost per receipt."
+          ]
+        },
+        {
+          "title": "Policy checks, currency and review workbook",
+          "goal": "Put a human in control before anything is final.",
+          "prompt": "\nImplement Task 5 from PLAN.md: policy and review.\n\nApply policy.yaml rules (category limits, weekend flag, duplicates by vendor + date + amount, missing date or total, low confidence) and convert amounts to the reporting currency using rates.csv (rate for the receipt date or the closest earlier date; flag if none). Write review/<period>-review.xlsx: one row per receipt with file name (hyperlinked), extracted fields, converted amount, category as a dropdown (data validation), flags highlighted, and an empty \"approved\" column. If a review file already exists, merge new receipts in without overwriting any cell I edited.\n\nTest the policy rules, conversion, and the \"my edits are preserved\" merge.\n",
+          "done": [
+            "Over-limit, weekend, duplicate and low-confidence rows are highlighted.",
+            "Re-running extract never overwrites manual corrections."
+          ]
+        },
+        {
+          "title": "Finalize report and combined receipts PDF",
+          "goal": "A submission-ready package.",
+          "prompt": "\nImplement Task 6 from PLAN.md: finalize.\n\nRead the reviewed workbook; refuse to finalize if any row is not approved or still has an error-level flag (list them). Produce out/<period>-expense-report.xlsx: header (employee, period, reporting currency), line table, totals per category and grand total, policy notes for flagged-but-approved lines, and a signature block, with proper formatting. Produce out/<period>-receipts.pdf combining all receipts in report order (images converted to PDF pages), each page stamped \"Line N\" in a corner.\n\nGenerate both from the samples and show me the report and one stamped page as images.\n",
+          "done": [
+            "Line numbers in the PDF match the report.",
+            "Unapproved rows block finalization with a clear list."
+          ]
+        },
+        {
+          "title": "CLI, usage report and docs",
+          "goal": "A monthly routine anyone on the team can follow.",
+          "prompt": "\nImplement Task 7 from PLAN.md: CLI and documentation.\n\nExpose \"python -m expenses extract receipts/2026-11\", \"python -m expenses finalize review/2026-11-review.xlsx\" and \"python -m expenses usage\". Fail fast with a friendly message if ANTHROPIC_API_KEY is missing (only for commands that need it). Write README.md with the monthly workflow (extract, review in Excel, finalize), a privacy section (what is sent to the API, how to avoid sending card numbers, data retention), and how to change categories and limits. Run the full offline test suite and a complete demo on the samples.\n",
+          "done": [
+            "finalize and usage work without an API key.",
+            "README describes exactly what data leaves your computer."
+          ]
+        }
+      ],
+      "acceptance": [
+        "Extraction accuracy is measured against known values.",
+        "A person reviews and approves every line before finalizing.",
+        "Manual corrections are never overwritten.",
+        "Each receipt is sent to the API at most once; costs are logged.",
+        "All tests pass offline."
+      ],
+      "stretch": [
+        "<b>Email inbox:</b> pull receipts from a dedicated mailbox folder automatically.",
+        "<b>Mileage:</b> add trips with distance and a per-km rate as report lines.",
+        "<b>Accounting export:</b> CSV in the import format of your accounting software.",
+        "<b>Redaction:</b> blur card numbers on receipt images before sending or archiving."
+      ],
+      "tips": [
+        "Keep expected.csv and evaluate.py: rerun them whenever you change the prompt or the model, so you can see if accuracy goes up or down."
+      ]
+    }
+  ]
+}
